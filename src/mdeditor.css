@@ -1,0 +1,751 @@
+/* BeaMD base styles. Zero dependencies; host tokens (--surface, --txt, --brand, …) are inherited with fallbacks. */
+
+.mde{
+  --mde-bg: var(--surface, #ffffff);
+  --mde-txt: var(--txt, #1f2328);
+  --mde-txt-secondary: var(--txt-secondary, #4b5563);
+  --mde-txt-muted: var(--txt-muted, #6b7280);
+  --mde-line: var(--line, #e5e7eb);
+  --mde-line-strong: var(--line-strong, #d1d5db);
+  --mde-brand: var(--brand, #2563eb);
+  --mde-brand-soft: var(--brand-soft, #93c5fd);
+  --mde-brand-ghost: var(--brand-ghost, rgba(37, 99, 235, .08));
+  /* Quote nesting alternates odd layers (brand blue) and even layers (warm amber). */
+  --mde-quote-a: var(--brand-soft, #93c5fd);
+  --mde-quote-b: var(--quote-alt, #f59e0b);
+  --mde-surface-hover: var(--surface-hover, #f3f4f6);
+  --mde-edit-bg: var(--edit-bg, #f9fafb);
+  --mde-danger: var(--danger, #dc2626);
+  --mde-mono: var(--mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  --mde-shadow: var(--shadow, 0 8px 24px rgba(0, 0, 0, .12));
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--mde-bg);
+  color: var(--mde-txt);
+  font-family: var(--font, system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif);
+}
+
+.mde-scroll{
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 20px 18px 70px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.mde-body{
+  flex: 1 0 auto;
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  position: relative;
+  padding-left: 42px;
+  font-size: 16px;
+  line-height: 1.8;
+  color: var(--mde-txt);
+  outline: none;
+}
+.mde-body.is-empty::before{
+  content: attr(data-placeholder);
+  color: var(--mde-txt-muted);
+  pointer-events: none;
+  user-select: none;
+}
+
+.blk{position: relative; margin: 2px 0; border-radius: 8px; transition: background .12s; z-index: 1;}
+.blk-gutter{
+  position: absolute; left: -37px; top: 3px;
+  display: flex; align-items: center; gap: 1px;
+  opacity: 0; transition: opacity .12s;
+}
+/* Offset quote handles for nesting indentation so all handles align in one left column. */
+.blk-quote .blk-gutter{
+  left: calc(-37px - 16px * var(--mde-quote-depth, 0));
+}
+.blk:hover .blk-gutter,
+.blk.is-active .blk-gutter{opacity: 1;}
+.blk-handle{
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 26px; height: 26px; padding: 0; box-sizing: border-box;
+  border: 0; background: transparent; color: var(--mde-txt-muted);
+  border-radius: 6px; line-height: 1; cursor: pointer;
+  transition: background .12s, color .12s;
+}
+.blk-icon{ width: 16px; height: 16px; display: block; flex: none; }
+.blk-handle:hover{background: var(--mde-surface-hover); color: var(--mde-txt);}
+/* Top-right copy SVG button on math and code blocks. */
+.blk-copy-btn{
+  position: absolute; top: 6px; right: 6px; width: 24px; height: 24px; padding: 0; box-sizing: border-box;
+  display: grid; place-items: center; border: 0; border-radius: 6px; cursor: pointer; z-index: 6;
+  background: transparent; color: var(--mde-txt-muted); opacity: .62;
+  transition: background .12s, color .12s, opacity .12s;
+}
+.blk-copy-btn .ui-icon{ width: 15px; height: 15px; display: block; }
+.blk-copy-btn:hover{ background: var(--mde-surface-hover); color: var(--mde-txt); opacity: 1; }
+.blk-copy-btn.is-copied{ color: var(--mde-brand); opacity: 1; }
+.blk-code-wrap .blk-copy-btn{ top: 2px; right: 4px; width: 22px; height: 22px; }
+/* Standalone container edge carets and whole-block selection state. */
+.mde-edge-caret{
+  position: absolute; width: 2px; min-height: 1em; padding: 0; margin: 0;
+  border: 0; border-radius: 1px; background: var(--mde-brand); outline: none;
+  z-index: 8; cursor: text; pointer-events: auto;
+  color: transparent; caret-color: transparent; font-size: 16px; line-height: 1;
+  white-space: pre; overflow: hidden;
+  animation: mde-caret-blink 1.05s steps(2, start) infinite;
+}
+.mde-edge-caret.is-selected{ width: 0; opacity: 0; pointer-events: none; animation: none; }
+.mde-edge-caret[hidden]{ display: none; }
+.blk.is-block-selected{
+  background: color-mix(in srgb, var(--mde-brand) 10%, transparent);
+  box-shadow: 0 0 0 2px var(--mde-brand-soft);
+  border-radius: 10px;
+}
+@keyframes mde-caret-blink{ 0%, 55%{ opacity: 1; } 56%, 100%{ opacity: 0; } }
+.blk.is-active{background: color-mix(in srgb, var(--mde-brand) 4.5%, transparent);}
+/* Blocks covered by a text selection enter edit chrome: inactive text blocks show Markdown markers
+   via pseudo-elements without DOM rebuilds; lists/tasks hide rendered bullets/checkboxes; math highlights only. */
+/* Continuous selection band behind all selected blocks, covering gaps and container margins. */
+.mde-sel-band{
+  position: absolute; left: 0; right: 0; z-index: 0; pointer-events: none;
+  background: color-mix(in srgb, var(--mde-brand) 4.5%, transparent);
+  border-radius: 0;
+}
+.mde-sel-band[hidden]{ display: none; }
+/* The band paints the continuous highlight; blocks do not paint their own background, avoiding gaps. */
+.blk.is-selected-edit{background: transparent; border-radius: 0;}
+.blk.is-selected-edit:not(.is-active) .blk-text[data-edit-mk]::before{
+  content: attr(data-edit-mk);
+  color: var(--mde-txt-muted); font-weight: 500; font-size: .86em;
+  font-family: var(--mde-mono); opacity: .78; white-space: pre;
+  user-select: none; pointer-events: none;
+}
+.blk.is-selected-edit:not(.is-active) .blk-li > .blk-bullet,
+.blk.is-selected-edit:not(.is-active) .blk-li > .blk-olnum,
+.blk.is-selected-edit:not(.is-active) .blk-li > input[type="checkbox"]{ display: none; }
+.blk-mathblock.is-selected-edit .blk-math{
+  background: color-mix(in srgb, var(--mde-brand) 8%, var(--mde-edit-bg));
+  border-color: var(--mde-brand-soft);
+  box-shadow: 0 0 0 2px var(--mde-brand-soft);
+}
+.blk-code.is-selected-edit .blk-code-wrap{
+  background: color-mix(in srgb, var(--mde-brand) 5%, var(--mde-edit-bg));
+  border-color: var(--mde-brand-soft);
+  box-shadow: 0 0 0 2px var(--mde-brand-soft);
+}
+.blk-code.is-selected-edit .blk-code-head{
+  background: color-mix(in srgb, var(--mde-brand) 6%, var(--mde-surface-hover));
+}
+.blk-tableblock.is-selected-edit .tbl-box{
+  border-color: var(--mde-brand-soft);
+  box-shadow: 0 0 0 2px var(--mde-brand-soft);
+  background: color-mix(in srgb, var(--mde-brand) 5%, var(--mde-bg));
+}
+.blk-tableblock.is-selected-edit .tbl-stage,
+.blk-tableblock.is-selected-edit table.tbl-grid th[data-r],
+.blk-tableblock.is-selected-edit table.tbl-grid td[data-r]{
+  background: color-mix(in srgb, var(--mde-brand) 5%, var(--mde-bg));
+}
+.blk-tableblock.is-selected-edit .tbl-header-row th[data-r]{
+  background: color-mix(in srgb, var(--mde-brand) 7%, var(--mde-surface-hover));
+}
+.blk-tableblock.is-selected-edit .tbl-cell.is-editing{
+  background: color-mix(in srgb, var(--mde-brand) 5%, var(--mde-bg));
+}
+.mde.is-read .blk-gutter{display: none;}
+.mde.is-read .blk:hover{background: transparent;}
+.mde.is-read .blk-text{cursor: default;}
+
+.blk-text{
+  outline: none; display: block; white-space: pre-wrap; word-break: break-word;
+  caret-color: var(--mde-brand);
+}
+.blk-text[contenteditable="true"]{outline: none;}
+.blk-p{margin: 0;}
+.blk-h{margin: 0; line-height: 1.4; font-weight: 700;}
+.blk-h1 .blk-text{font-size: 1.75em;}
+.blk-h2 .blk-text{font-size: 1.4em;}
+.blk-h3 .blk-text{font-size: 1.18em;}
+.blk-h4 .blk-text{font-size: 1.04em;}
+.blk-h5 .blk-text{font-size: .96em;}
+.blk-h6 .blk-text{font-size: .9em; color: var(--mde-txt-secondary);}
+.blk-mk{
+  color: var(--mde-txt-muted); font-weight: 500;
+  font-size: .86em; font-family: var(--mde-mono); opacity: .78;
+  white-space: pre; user-select: text; cursor: text;
+}
+.blk-li{display: flex; align-items: flex-start; gap: 8px;}
+.blk-li > .blk-text{flex: 1 1 auto; min-width: 0;}
+.blk-bullet, .blk-olnum{
+  flex: 0 0 auto; color: var(--mde-txt-muted); user-select: none; line-height: 1.8;
+}
+.blk-olnum{font-variant-numeric: tabular-nums; font-size: .95em;}
+.blk-task input[type="checkbox"]{
+  margin-top: 6px; accent-color: var(--mde-brand); width: 15px; height: 15px; flex: 0 0 auto;
+}
+.blk-task.is-done .blk-text{color: var(--mde-txt-muted); text-decoration: line-through;}
+/* Quote groups: nested parent/child layers so outer lines wrap inner blocks and following outer lines. */
+.blk-quote-group{ margin: 4px 0; }
+.blk-quote-layer{
+  border-left: 3px solid var(--mde-quote-accent, var(--mde-brand-soft));
+  padding-left: 13px;
+  color: var(--mde-txt-secondary);
+}
+.blk-quote-layer-a{ --mde-quote-accent: var(--mde-quote-a); }
+.blk-quote-layer-b{ --mde-quote-accent: var(--mde-quote-b); }
+.blk-quote-layer > .blk-quote-layer{ margin: 2px 0; }
+.blk-quote{ margin-left: 0; }
+.blk-quote-tone-a{ --mde-quote-accent: var(--mde-quote-a); }
+.blk-quote-tone-b{ --mde-quote-accent: var(--mde-quote-b); }
+.blk-quote-inner{
+  border: 0;
+  padding: 1px 0;
+  color: inherit;
+  margin: 0;
+}
+.blk-hrblock{padding: 8px 0;}
+.blk-hr{border: 0; height: 1px; background: var(--mde-line-strong); margin: 0;}
+.blk-raw{
+  margin: 0; white-space: pre-wrap; font-family: var(--mde-mono);
+  font-size: 12.5px; color: var(--mde-txt-secondary);
+  border: 1px dashed var(--mde-line); border-radius: 8px; padding: 8px 10px;
+}
+
+/* Inline markers and math. */
+.mk{
+  color: var(--mde-txt-muted); font-weight: 400; font-style: normal;
+  font-size: .86em; opacity: .72; user-select: none;
+}
+/* Inline math/code: read mode shows the rendered atom; edit mode is one input containing the fences. */
+.blk-text code{
+  font-family: var(--mde-mono); font-size: .88em; background: var(--mde-edit-bg);
+  border: 1px solid var(--mde-line); padding: 1px 5px; border-radius: 5px;
+}
+.icode{display: inline-block; vertical-align: baseline; cursor: text;}
+.icode.is-editing{
+  display: inline-flex; align-items: center; vertical-align: middle;
+  background: var(--mde-bg); border: 1px solid var(--mde-brand); border-radius: 7px;
+  padding: 1px 5px; box-shadow: 0 0 0 2px var(--mde-brand-ghost);
+  position: relative; z-index: 3; cursor: text;
+}
+.icode.is-editing.has-error{
+  border-color: var(--mde-danger);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--mde-danger) 16%, transparent);
+}
+.icode-ta{
+  border: 0; outline: 0; background: transparent; color: var(--mde-txt);
+  font-family: var(--mde-mono); font-size: 12.5px; line-height: 1.55;
+  padding: 2px 1px; margin: 0; min-width: 4ch; max-width: 46ch; box-sizing: border-box;
+}
+.icode.is-editing.has-error .icode-ta{text-decoration: underline wavy var(--mde-danger); text-underline-offset: 3px;}
+.blk-text a{color: var(--mde-brand); text-decoration: underline; text-underline-offset: 2px;}
+.img-alt{
+  display: inline-block; font-size: .86em; padding: 1px 6px;
+  border: 1px dashed var(--mde-line-strong); border-radius: 6px; color: var(--mde-txt-secondary);
+}
+.mnode{display: inline-block; vertical-align: middle; padding: 0 1px; border-radius: 4px; cursor: text;}
+.mnode:hover{background: var(--mde-brand-ghost);}
+/* \eqref{label} renders as (n); unresolved refs show (?) and remain clickable. */
+.mde-eqref{
+  display: inline-block; vertical-align: baseline; padding: 0 3px; margin: 0 1px;
+  border-radius: 4px; color: var(--mde-brand); background: var(--mde-brand-ghost);
+  font-variant-numeric: tabular-nums; line-height: 1.35; cursor: pointer;
+  user-select: none; transition: background .12s, color .12s;
+}
+.mde-eqref:hover{ background: color-mix(in srgb, var(--mde-brand) 18%, transparent); }
+.mde-eqref.is-unresolved{
+  color: var(--mde-danger); background: color-mix(in srgb, var(--mde-danger) 10%, transparent);
+  text-decoration: underline wavy var(--mde-danger); text-underline-offset: 2px;
+}
+.mde-eqref.is-unresolved:hover{ background: color-mix(in srgb, var(--mde-danger) 16%, transparent); }
+.blk.is-ref-target{ animation: mde-ref-target 1.2s ease-out; }
+@keyframes mde-ref-target{
+  0%{ box-shadow: 0 0 0 2px var(--mde-brand); background: var(--mde-brand-ghost); }
+  100%{ box-shadow: 0 0 0 2px transparent; background: transparent; }
+}
+/* Inline math edit mode: TeX input + live preview + error strip. */
+.mnode.is-editing{
+  display: inline-flex; align-items: center; vertical-align: middle;
+  background: var(--mde-bg); border: 1px solid var(--mde-brand); border-radius: 7px;
+  padding: 1px 5px; box-shadow: 0 0 0 2px var(--mde-brand-ghost);
+  position: relative; z-index: 3; cursor: text;
+}
+.mnode.is-editing:hover{background: var(--mde-bg);}
+.mnode.is-editing.has-error{
+  border-color: var(--mde-danger);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--mde-danger) 16%, transparent);
+}
+.imath-ta{
+  border: 0; outline: 0; background: transparent; color: var(--mde-txt);
+  font-family: var(--mde-mono); font-size: 12.5px; line-height: 1.55;
+  padding: 2px 1px; margin: 0; min-width: 5ch; max-width: 48ch; box-sizing: border-box;
+}
+.mnode.is-editing.has-error .imath-ta{text-decoration: underline wavy var(--mde-danger); text-underline-offset: 3px;}
+.imath-ta::placeholder{color: var(--mde-txt-muted);}
+.imath-pv{
+  display: inline-flex; align-items: center; min-height: 22px;
+  padding: 0 6px 0 3px; margin-right: 4px; border-right: 1px solid var(--mde-line);
+  font-size: .95em;
+}
+.imath-err{
+  position: absolute; left: 0; top: calc(100% + 4px); z-index: 4;
+  max-width: 280px; padding: 2px 6px; border: 1px solid var(--mde-danger);
+  border-radius: 5px; background: var(--mde-bg); color: var(--mde-danger);
+  font-family: var(--mde-mono); font-size: 10.5px; line-height: 1.4;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: var(--mde-shadow);
+}
+.imath-err[hidden]{display: none;}
+.math-preview{display: inline-block; line-height: 1.15;}
+.math-preview.math-display{display: block; font-size: 1.08em; overflow-x: auto; padding: 4px 0;}
+.math-fallback{
+  font-family: var(--mde-mono); font-size: .86em; background: var(--mde-edit-bg);
+  padding: 1px 4px; border-radius: 4px; color: var(--mde-txt-secondary);
+}
+.math-error-tip{color: var(--mde-danger); font-size: 11px; margin-top: 3px; font-family: var(--mde-mono);}
+
+/* Code blocks. */
+.blk-code-wrap{
+  position: relative;
+  border: 1px solid var(--mde-line); border-radius: 10px; overflow: hidden;
+  background: var(--mde-edit-bg); margin: 6px 0;
+}
+.blk-code-head{
+  display: flex; align-items: stretch; padding: 0; font-size: 11px; font-family: var(--mde-mono);
+  color: var(--mde-txt-muted); border-bottom: 1px solid var(--mde-line);
+  background: color-mix(in srgb, var(--mde-surface-hover) 55%, var(--mde-edit-bg));
+  transition: background .12s, box-shadow .12s;
+}
+/* Language input fills the header so any header click edits the language. */
+.blk-code-lang{
+  flex: 1 1 auto; width: 100%; box-sizing: border-box; min-width: 0;
+  border: 0; outline: none; background: transparent; color: var(--mde-txt-secondary);
+  font-family: var(--mde-mono); font-size: 11px; line-height: 1.5;
+  padding: 5px 34px 5px 11px; border-radius: 0; cursor: text;
+  transition: background .12s, color .12s;
+}
+/* Hover/focus brightens text and outline only, preserving the header background. */
+.blk-code-lang:not([readonly]):hover{background: transparent; color: var(--mde-txt);}
+.blk-code-head:focus-within{
+  background: color-mix(in srgb, var(--mde-surface-hover) 55%, var(--mde-edit-bg));
+  box-shadow: inset 0 0 0 1.5px var(--mde-brand);
+}
+.blk-code-lang:focus{color: var(--mde-txt);}
+.blk-code-lang.is-marker{color: var(--mde-txt);}
+.blk-code-lang::placeholder{color: var(--mde-txt-muted);}
+.blk-code-lang[readonly]{cursor: default;}
+.mde.is-read .blk-code-head:focus-within{background: color-mix(in srgb, var(--mde-surface-hover) 55%, transparent); box-shadow: none;}
+.blk-code-ta{
+  display: block; width: 100%; box-sizing: border-box; border: 0; outline: none; background: transparent;
+  color: var(--mde-txt); font-family: var(--mde-mono); font-size: 13px; line-height: 1.65;
+  padding: 10px 12px; resize: none; overflow: hidden; tab-size: 2; white-space: pre; min-height: 38px;
+}
+.blk-code-ta[readonly]{cursor: default;}
+
+/* Math blocks. */
+.blk-math{
+  position: relative;
+  border: 1px solid var(--mde-line); border-radius: 10px; padding: 10px 12px;
+  margin: 6px 0; background: color-mix(in srgb, var(--mde-edit-bg) 55%, transparent);
+  text-align: center; cursor: pointer; transition: border-color .12s;
+}
+.mde.is-read .blk-math, .blk-math-edit{cursor: default;}
+.blk-math:hover{border-color: var(--mde-brand-soft);}
+.blk-math-edit{text-align: left; cursor: default; container-type: inline-size;}
+.blk-math-hint{
+  position: absolute; top: 6px; left: 8px; font-size: 12px;
+  color: var(--mde-txt-muted); opacity: 0; pointer-events: none; transition: opacity .12s;
+}
+.blk-math:hover .blk-math-hint{opacity: .75;}
+.blk-math-hint[hidden], .mde.is-read .blk-math-hint{display: none;}
+.blk-math.is-editing .blk-math-copy, .blk-math.is-editing .blk-math-hint{ display: none; }
+/* TeX source input is flat (no border/background); only a divider separates it from the preview. */
+.blk-math-ta{
+  display: block;
+  width: 100%; box-sizing: border-box; border: 0; border-radius: 0;
+  padding: 9px 4px; background: transparent; color: var(--mde-txt);
+  font-family: var(--mde-mono); font-size: 12.5px; line-height: 1.6; outline: none; resize: vertical;
+  caret-color: var(--mde-brand);
+}
+.blk-math-ta:focus{outline: none;}
+.blk-math-edit.has-error .blk-math-ta{ caret-color: var(--mde-danger); }
+.blk-math-edit.has-error .blk-math-divider::before{ border-top-color: color-mix(in srgb, var(--mde-danger) 55%, var(--mde-line)); }
+.blk-math-err{
+  color: var(--mde-danger); font-size: 11.5px; line-height: 1.45; margin-top: 5px;
+  font-family: var(--mde-mono); white-space: pre-wrap; word-break: break-word;
+}
+.blk-math-err[hidden]{display: none;}
+/* Source-synced caret in the preview: KaTeX merges adjacent operator spacing into one caret container;
+   标记 glyph 位于容器左缘（间距之前）会显得偏移；改为隐藏 glyph 并在容器右缘绘制光标条，
+   aligned to source boundaries (e.g. after `=`, before a fraction). */
+.blk-math .mde-math-caret,
+.imath-pv .mde-math-caret{ pointer-events: none; position: relative; }
+.blk-math .mde-math-caret .katex-inner,
+.imath-pv .mde-math-caret .katex-inner{ visibility: hidden; }
+.blk-math .mde-math-caret::after,
+.imath-pv .mde-math-caret::after{
+  content: ""; position: absolute; left: 100%; top: -0.08em; width: 2px; height: 1.12em;
+  margin-left: -1px; border-radius: 1px; background: var(--mde-brand);
+  animation: mde-caret-blink 1.05s steps(2, start) infinite;
+}
+/* Math workbench: two columns (TeX input left; collapsible templates/symbols/matrix right). */
+.blk-math-work{ position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 208px; gap: 10px; align-items: stretch; }
+.blk-math-work.is-side-collapsed{ grid-template-columns: minmax(0, 1fr); }
+.blk-math-main{ display: flex; flex-direction: column; gap: 0; min-width: 0; position: relative; }
+/* Divider: zero height (adds no row), spanning from the left $$ input to the collapse button. */
+.blk-math-divider{ position: relative; height: 0; margin: 0; }
+.blk-math-divider::before{
+  content: ""; position: absolute; left: 32px; right: 36px; top: 0;
+  border-top: 1px solid var(--mde-line);
+}
+/* Fence row floats at the divider's left end (no layout height); the strip focuses the $$ input on click. */
+.blk-math-fence-row{
+  position: absolute; left: 0; top: 0; transform: translateY(-50%);
+  display: flex; align-items: center; width: 30px; height: 22px; padding: 0;
+  margin: 0; border: 0; border-radius: 0; cursor: text; background: transparent; z-index: 2;
+}
+.blk-math-fence{
+  flex: none; width: 30px; box-sizing: border-box;
+  border: 0; outline: none; background: transparent; color: var(--mde-txt-muted);
+  font-family: var(--mde-mono); font-size: 12px; line-height: 22px; height: 22px;
+  padding: 0 4px; border-radius: 0; opacity: .82; cursor: text;
+  transition: color .12s, opacity .12s;
+}
+.blk-math-fence:focus{ color: var(--mde-txt); opacity: 1; }
+.blk-math-fence::placeholder{ color: var(--mde-txt-muted); }
+.blk-math-main .math-preview{
+  flex: 1 1 auto; display: flex; align-items: center; justify-content: center;
+  min-height: 108px; padding: 14px 10px 16px; overflow-x: auto;
+  border-bottom: 0;
+}
+/* The KaTeX display block fills the row so \tag numbers stay at the right edge. */
+.blk-math-main .math-preview > .katex-display{ flex: 1 1 auto; width: 100%; min-width: 100%; margin: 0; }
+/* Code area: second $$ input floats bottom-right and stays in sync with the top-left fence. */
+.blk-math-code{ position: relative; }
+.blk-math-main .blk-math-ta{
+  flex: none; height: 84px; min-height: 64px; resize: none;
+  padding: 14px 34px 14px 4px;
+}
+.blk-math-fence-end{
+  position: absolute; right: 2px; bottom: 4px; width: 28px; z-index: 2;
+}
+.blk-math-side-toggle{
+  position: absolute; right: 0; top: 0; transform: translateY(-50%); z-index: 2;
+  width: 22px; height: 22px; padding: 0; box-sizing: border-box;
+  border: 1px solid var(--mde-line); border-radius: 7px;
+  background: color-mix(in srgb, var(--mde-bg) 88%, transparent); color: var(--mde-txt-muted);
+  display: grid; place-items: center; cursor: pointer;
+  font-family: var(--mde-mono); font-size: 14px; line-height: 1;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .04); transition: background .12s, color .12s, border-color .12s;
+}
+.blk-math-side-toggle:hover{ background: var(--mde-surface-hover); color: var(--mde-txt); border-color: var(--mde-line-strong); }
+.blk-math-side{
+  border: 1px solid var(--mde-line); border-radius: 8px; padding: 7px 7px 7px; min-width: 0;
+  background: color-mix(in srgb, var(--mde-surface-hover) 45%, transparent);
+  display: flex; flex-direction: column; gap: 1px;
+}
+.blk-math-side[hidden]{ display: none; }
+.blk-math-sec{ min-width: 0; }
+.blk-math-sec + .blk-math-sec{ border-top: 1px solid var(--mde-line); margin-top: 2px; padding-top: 2px; }
+.blk-math-sec-head{
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  color: var(--mde-txt-muted);
+  padding: 3px 2px; font-size: 11px; font-weight: 600; letter-spacing: .04em;
+  box-sizing: border-box;
+}
+.blk-math-sec-name{ line-height: 1.4; }
+.blk-math-sec-body{ padding-top: 4px; }
+.blk-math-tpl-grid{ display: grid; grid-template-columns: repeat(auto-fill, minmax(26px, 1fr)); gap: 3px; }
+.blk-math-tpl-grid .blk-math-tool{ min-width: 0; width: 100%; height: 26px; padding: 0; background: var(--mde-bg); }
+.blk-math-tool{
+  min-width: 26px; height: 26px; padding: 0 6px; box-sizing: border-box;
+  border: 1px solid var(--mde-line); background: var(--mde-bg); color: var(--mde-txt-secondary);
+  border-radius: 6px; font-family: var(--mde-mono); font-size: 12px; line-height: 1;
+  cursor: pointer; display: inline-grid; place-items: center;
+  transition: background .12s, border-color .12s, color .12s;
+}
+.blk-math-tool:hover{ background: var(--mde-surface-hover); border-color: var(--mde-line-strong); color: var(--mde-txt); }
+.blk-math-symbols{
+  border: 1px solid var(--mde-line); border-radius: 7px;
+  overflow: hidden; background: var(--mde-bg);
+}
+.blk-math-sym-tabs{
+  display: flex; flex-wrap: wrap; gap: 2px; padding: 3px 4px;
+  border-bottom: 1px solid var(--mde-line);
+  background: color-mix(in srgb, var(--mde-surface-hover) 55%, transparent);
+}
+.blk-math-sym-tab{
+  border: 0; background: transparent; color: var(--mde-txt-muted);
+  font-size: 11px; padding: 2px 6px; border-radius: 5px; cursor: pointer;
+}
+.blk-math-sym-tab:hover{ color: var(--mde-txt); background: var(--mde-surface-hover); }
+.blk-math-sym-tab.is-on{ background: var(--mde-brand-ghost); color: var(--mde-brand); }
+.blk-math-sym-grid{
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(27px, 1fr)); gap: 2px;
+  padding: 4px; max-height: 80px; overflow: auto;
+}
+.blk-math-sym{
+  border: 0; background: transparent; color: var(--mde-txt); font-size: 14px;
+  height: 26px; border-radius: 5px; cursor: pointer; display: grid; place-items: center;
+  font-family: "Cambria Math", "STIX Two Math", Georgia, serif;
+}
+.blk-math-sym:hover{ background: var(--mde-brand-ghost); color: var(--mde-brand); }
+/* Matrix builder: row/column steppers and bracket style buttons (inserts at current dimensions). */
+.blk-math-matrix{ display: flex; flex-direction: column; gap: 5px; }
+.blk-math-steppers{ display: flex; align-items: center; justify-content: center; gap: 4px; }
+.blk-math-stepper{
+  display: inline-flex; align-items: center; gap: 1px;
+  border: 1px solid var(--mde-line); border-radius: 6px; background: var(--mde-bg); padding: 1px;
+}
+.blk-math-step-btn{
+  width: 20px; height: 22px; border: 0; background: transparent; color: var(--mde-txt-secondary);
+  border-radius: 4px; cursor: pointer; font-family: var(--mde-mono); font-size: 12px; line-height: 1;
+  display: grid; place-items: center; padding: 0;
+}
+.blk-math-step-btn:hover{ background: var(--mde-surface-hover); color: var(--mde-txt); }
+.blk-math-step-val{ min-width: 14px; text-align: center; font-family: var(--mde-mono); font-size: 11.5px; color: var(--mde-txt); }
+.blk-math-dim-x{ color: var(--mde-txt-muted); font-size: 11px; }
+.blk-math-mat-styles{ display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; }
+.blk-math-mat-style{
+  height: 24px; padding: 0; box-sizing: border-box; min-width: 0;
+  border: 1px solid var(--mde-line); background: var(--mde-bg); color: var(--mde-txt-secondary);
+  border-radius: 5px; cursor: pointer; display: grid; place-items: center;
+  font-family: var(--mde-mono); font-size: 10.5px; line-height: 1; white-space: nowrap;
+  transition: background .12s, border-color .12s, color .12s;
+}
+.blk-math-mat-style:hover{ background: var(--mde-brand-ghost); border-color: var(--mde-brand-soft); color: var(--mde-brand); }
+/* Command suggestion popover near the caret, with KaTeX mini preview and keyboard selection. */
+.blk-math-suggest{
+  position: absolute; z-index: 12; min-width: 168px; max-width: min(260px, 100%);
+  max-height: 204px; overflow: auto; padding: 4px; box-sizing: border-box;
+  border: 1px solid var(--mde-line-strong); border-radius: 9px;
+  background: var(--mde-bg); box-shadow: var(--mde-shadow);
+}
+.blk-math-suggest[hidden]{ display: none; }
+.blk-math-sug{
+  display: flex; align-items: center; gap: 8px; width: 100%; box-sizing: border-box;
+  border: 0; background: transparent; color: var(--mde-txt);
+  padding: 4px 7px; border-radius: 6px; cursor: pointer; text-align: left;
+}
+.blk-math-sug:hover{ background: var(--mde-surface-hover); }
+.blk-math-sug.is-on{ background: var(--mde-brand-ghost); color: var(--mde-brand); }
+.blk-math-sug-pv{
+  width: 44px; height: 24px; flex: none; display: flex; align-items: center; justify-content: center;
+  overflow: hidden; font-size: 11px;
+}
+.blk-math-sug-pv .katex{ font-size: 1em; }
+.blk-math-sug-pv .katex-html{ white-space: nowrap; }
+.blk-math-sug-key{
+  font-family: var(--mde-mono); font-size: 12px; line-height: 1.4;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.blk-math-sug-fallback{ font-family: var(--mde-mono); font-size: 11px; }
+@container (max-width: 560px){
+  .blk-math-work{ grid-template-columns: 1fr; }
+  .blk-math-main .math-preview{ flex: none; min-height: 88px; padding-bottom: 16px; }
+  .blk-math-main .blk-math-ta{ height: auto; min-height: 84px; }
+}
+
+/* Structured table block: floating row/column handles and + buttons replace a text toolbar. */
+.mde-align-left{text-align:left;}
+.mde-align-center{text-align:center;}
+.mde-align-right{text-align:right;}
+.tbl-box{
+  border: 1px solid var(--mde-line); border-radius: 10px; overflow: hidden;
+  margin: 6px 0; background: var(--mde-bg); position: relative;
+}
+.tbl-stage{overflow: auto; max-width: 100%; background: var(--mde-bg);}
+.tbl-grid-wrap{outline: none; min-width: 100%;}
+/* Ring the whole table card, not the inner scroll wrap: an inset shadow on the wrap gets
+   painted over by sticky column/row heads and shows up as broken edge fragments. */
+.tbl-box:has(.tbl-grid-wrap:focus-visible){
+  border-color: var(--mde-brand-soft);
+  box-shadow: 0 0 0 2px var(--mde-brand-soft);
+}
+table.tbl-grid{
+  border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%;
+  font-size: 13px; table-layout: auto;
+}
+/* Data cells (header row r=0 and body rows r>=1). */
+table.tbl-grid th[data-r], table.tbl-grid td[data-r]{
+  border: 0; border-right: 1px solid var(--mde-line); border-bottom: 1px solid var(--mde-line);
+  padding: 0; min-width: 104px; max-width: 280px; vertical-align: top;
+  background: var(--mde-bg); position: relative; text-align: left;
+}
+table.tbl-grid tr > th[data-r]:nth-last-child(2),
+table.tbl-grid tr > td[data-r]:nth-last-child(2){ border-right: 0; }
+table.tbl-grid .tbl-header-row th[data-r]{ background: var(--mde-surface-hover); font-weight: 600; }
+table.tbl-grid th[data-r].is-sel, table.tbl-grid td[data-r].is-sel{
+  background: color-mix(in srgb, var(--mde-brand) 7%, var(--mde-bg));
+}
+table.tbl-grid th[data-r].is-range, table.tbl-grid td[data-r].is-range{
+  background: color-mix(in srgb, var(--mde-brand) 10%, var(--mde-bg));
+}
+/* Whole-card selection paints the full table uniformly, overriding leftover in-table cell selection. */
+.blk-tableblock.is-selected-edit table.tbl-grid th[data-r].is-sel,
+.blk-tableblock.is-selected-edit table.tbl-grid td[data-r].is-sel,
+.blk-tableblock.is-selected-edit table.tbl-grid th[data-r].is-range,
+.blk-tableblock.is-selected-edit table.tbl-grid td[data-r].is-range{
+  background: color-mix(in srgb, var(--mde-brand) 5%, var(--mde-bg));
+}
+.blk-tableblock.is-selected-edit .tbl-header-row th[data-r].is-sel,
+.blk-tableblock.is-selected-edit .tbl-header-row th[data-r].is-range{
+  background: color-mix(in srgb, var(--mde-brand) 7%, var(--mde-surface-hover));
+}
+table.tbl-grid th.mde-align-left[data-r], table.tbl-grid td.mde-align-left[data-r]{text-align: left;}
+table.tbl-grid th.mde-align-center[data-r], table.tbl-grid td.mde-align-center[data-r]{text-align: center;}
+table.tbl-grid th.mde-align-right[data-r], table.tbl-grid td.mde-align-right[data-r]{text-align: right;}
+.tbl-cell{
+  outline: none; min-height: 34px; padding: 7px 10px; line-height: 1.55;
+  white-space: pre-wrap; word-break: break-word; caret-color: var(--mde-brand);
+}
+.tbl-cell.is-editing{box-shadow: inset 0 0 0 2px var(--mde-brand); z-index: 2; background: var(--mde-bg);}
+.tbl-cell .katex{font-size: 1.02em;}
+
+/* Floating row/column/tail buttons fill their cell; selection highlights the whole header cell. */
+.tbl-col-heads th, .tbl-rowhead, .tbl-rowtail, .tbl-corner, .tbl-addcol,
+.tbl-addrow-row th, .tbl-addrow-row td{ border: 0; padding: 0; background: transparent; }
+.tbl-col-heads th{
+  position: sticky; top: 0; z-index: 4; height: 26px; padding: 0;
+  background: color-mix(in srgb, var(--mde-bg) 78%, transparent);
+  backdrop-filter: blur(6px);
+}
+.tbl-corner{ left: 0; z-index: 6 !important; width: 34px; min-width: 34px; text-align: center; }
+.tbl-addcol{ width: 30px; min-width: 30px; text-align: center; }
+.tbl-corner-btn, .tbl-hd-btn{
+  position: absolute; inset: 0; box-sizing: border-box; width: 100%; height: 100%; padding: 0;
+  border: 0; border-radius: 0; background: transparent; color: var(--mde-txt-muted);
+  font-family: var(--mde-mono); cursor: pointer; line-height: 1;
+  display: grid; place-items: center;
+  transition: background .12s, color .12s, opacity .12s;
+}
+.tbl-corner-btn{ font-size: 13px; }
+.tbl-hd-btn{ font-size: 10.5px; }
+/* + buttons keep a fixed 24×24 centered hit area and never stretch with the cell. */
+.tbl-addcol-btn, .tbl-tail-add, .tbl-addrow-btn{
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  box-sizing: border-box; width: 24px; height: 24px; padding: 0; margin: 0;
+  border: 0; border-radius: 6px; display: grid; place-items: center;
+  background: transparent; color: var(--mde-txt-muted);
+  font-family: var(--mde-mono); cursor: pointer; line-height: 1;
+  transition: opacity .12s, background .12s, color .12s;
+}
+.tbl-addcol-btn{ font-size: 15px; opacity: .65; }
+.tbl-corner-btn:hover, .tbl-hd-btn:hover, .tbl-addcol-btn:hover{
+  background: var(--mde-brand-ghost); color: var(--mde-brand);
+}
+.tbl-addcol-btn:hover{ opacity: 1; }
+.tbl-rowhead{
+  position: sticky; left: 0; z-index: 3; width: 34px; min-width: 34px; max-width: 34px;
+  background: color-mix(in srgb, var(--mde-bg) 78%, transparent);
+  backdrop-filter: blur(6px); text-align: center; padding: 0;
+}
+.tbl-header-row .tbl-rowhead{ z-index: 5; }
+.tbl-colhead{ min-width: 40px; text-align: center; }
+/* Whole-row/column selection fills the entire header cell, not just the label. */
+.tbl-rowhead.is-sel, .tbl-colhead.is-sel{ background: var(--mde-brand); opacity: 1; }
+.tbl-colhead.is-sel .tbl-hd-btn,
+.tbl-rowhead.is-sel .tbl-hd-btn{ background: var(--mde-brand); color: #fff; opacity: 1; }
+.tbl-rowtail{ position: relative; width: 24px; min-width: 24px; max-width: 24px; text-align: center; vertical-align: middle; }
+.tbl-tail-add{ font-size: 14px; opacity: 0; }
+.tbl-grid tr:hover .tbl-tail-add,
+.tbl-grid tr:focus-within .tbl-tail-add,
+.tbl-rowtail:hover .tbl-tail-add{ opacity: .75; }
+.tbl-tail-add:hover, .tbl-tail-add:focus-visible{
+  opacity: 1; background: var(--mde-brand-ghost); color: var(--mde-brand); outline: none;
+}
+.tbl-addrow{ position: relative; width: 34px; min-width: 34px; text-align: center; padding: 0; }
+.tbl-addrow-btn{ font-size: 15px; opacity: .65; }
+.tbl-addrow-btn:hover{ opacity: 1; background: var(--mde-brand-ghost); color: var(--mde-brand); }
+.tbl-addrow-band{ height: 26px; }
+
+/* Translucent until hover/focus; fully visible when the table is selected. */
+.tbl-col-heads, .tbl-rowhead, .tbl-rowtail, .tbl-addrow-row{ opacity: .42; transition: opacity .12s; }
+.tbl-box:hover .tbl-col-heads, .tbl-box:hover .tbl-rowhead,
+.tbl-box:hover .tbl-rowtail, .tbl-box:hover .tbl-addrow-row,
+.tbl-box:focus-within .tbl-col-heads, .tbl-box:focus-within .tbl-rowhead,
+.tbl-box:focus-within .tbl-rowtail, .tbl-box:focus-within .tbl-addrow-row,
+.tbl-grid-wrap.has-col-sel .tbl-col-heads{ opacity: 1; }
+
+/* Transient action feedback toast. */
+.tbl-toast{
+  position: absolute; top: 34px; right: 10px; z-index: 12;
+  padding: 4px 10px; border-radius: 999px; font-size: 11.5px;
+  background: color-mix(in srgb, var(--mde-txt) 86%, transparent);
+  color: var(--mde-bg); opacity: 0; transform: translateY(-3px); pointer-events: none;
+  transition: opacity .15s, transform .15s; white-space: nowrap; user-select: none;
+}
+.tbl-toast.is-on{ opacity: 1; transform: translateY(0); }
+/* Read mode hides all table UI chrome. */
+.mde.is-read .tbl-col-heads, .mde.is-read .tbl-rowhead,
+.mde.is-read .tbl-rowtail, .mde.is-read .tbl-addrow-row,
+.mde.is-read .tbl-toast{ display: none; }
+.mde.is-read .tbl-grid tbody tr:last-child > th[data-r],
+.mde.is-read .tbl-grid tbody tr:last-child > td[data-r]{ border-bottom: 0; }
+.mde.is-read .tbl-box{border-color: var(--mde-line);}
+
+/* Excalidraw embed placeholder. */
+.blk-ex-wrap{
+  border: 1px solid var(--mde-line-strong); border-radius: 10px; overflow: hidden;
+  margin: 6px 0; background: var(--mde-edit-bg);
+}
+.blk-ex-head{
+  padding: 5px 11px; font-size: 11px; font-family: var(--mde-mono);
+  color: var(--mde-txt-muted); border-bottom: 1px solid var(--mde-line);
+}
+.blk-ex-body{padding: 16px 12px; font-size: 12.5px; color: var(--mde-txt-secondary); text-align: center;}
+.blk-ex-body.is-error{color: var(--mde-danger); text-align: left;}
+.blk.is-selected-edit .blk-ex-wrap,
+.blk.is-selected-edit .blk-raw{
+  border-color: var(--mde-brand-soft);
+  box-shadow: 0 0 0 2px var(--mde-brand-soft);
+  background: color-mix(in srgb, var(--mde-brand) 5%, var(--mde-edit-bg));
+}
+
+/* Buttons. */
+.mde-btn{
+  border: 1px solid var(--mde-line-strong); background: var(--mde-bg); color: var(--mde-txt);
+  border-radius: 7px; padding: 5px 12px; font-size: 12.5px; cursor: pointer;
+}
+.mde-btn:hover{background: var(--mde-surface-hover);}
+.mde-btn.is-primary{background: var(--mde-brand); border-color: var(--mde-brand); color: #fff;}
+.mde-btn.is-primary:hover{filter: brightness(1.05);}
+.mde-btn-sm{padding: 3px 10px; font-size: 12px;}
+
+/* Popup menus mount on body (outside .mde) and fall back to host tokens directly. */
+.mde-pop{
+  position: fixed; z-index: 120; min-width: 200px; max-height: 320px; overflow: auto;
+  background: var(--mde-bg, var(--surface, #ffffff));
+  border: 1px solid var(--mde-line-strong, var(--line-strong, #d1d5db));
+  border-radius: 11px; box-shadow: var(--mde-shadow, var(--shadow, 0 8px 24px rgba(0, 0, 0, .12)));
+  padding: 5px; color: var(--mde-txt, var(--txt, #1f2328));
+  font-family: var(--font, system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif);
+}
+.mde-pop-title{font-size: 11px; color: var(--mde-txt-muted, var(--txt-muted, #6b7280)); padding: 4px 9px 2px;}
+.mde-pop-item{
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  border: 0; background: transparent; padding: 7px 9px; border-radius: 7px;
+  font-size: 13px; text-align: left; color: var(--mde-txt, var(--txt, #1f2328)); cursor: pointer;
+}
+.mde-pop-item:hover, .mde-pop-item.is-active{
+  background: var(--mde-brand-ghost, var(--brand-ghost, rgba(37, 99, 235, .08)));
+  color: var(--mde-brand, var(--brand, #2563eb));
+}
+.mde-pop-item.is-danger:hover, .mde-pop-item.is-danger.is-active{
+  background: color-mix(in srgb, var(--mde-danger, var(--danger, #dc2626)) 10%, transparent);
+  color: var(--mde-danger, var(--danger, #dc2626));
+}
+.mde-pop-ic{
+  width: 20px; height: 20px; border-radius: 5px; display: grid; place-items: center;
+  background: var(--mde-surface-hover, var(--surface-hover, #f3f4f6)); font-size: 11px;
+  font-family: var(--mde-mono, var(--mono, ui-monospace, monospace));
+  color: var(--mde-txt-secondary, var(--txt-secondary, #4b5563)); flex: 0 0 auto;
+}
+.mde-pop-label{flex: 1 1 auto; white-space: nowrap;}
+.mde-pop-hint{
+  margin-left: auto; font-size: 11px; color: var(--mde-txt-muted, var(--txt-muted, #6b7280));
+  font-family: var(--mde-mono, var(--mono, ui-monospace, monospace)); white-space: nowrap;
+}
+.mde-pop-sep{height: 1px; background: var(--mde-line, var(--line, #e5e7eb)); margin: 4px 2px;}

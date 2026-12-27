@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BeaMD · real-editor poster harness</title>
+<!--
+  Mounts the real BeaMD editor (src/index.js + src/mdeditor.css + KaTeX) on a blank
+  page so scripts/render-posters.mjs can screenshot only the key regions that end up
+  inside the README poster boards. Never shown to users — an internal capture stage.
+
+  Query: ?scene=hero|tables|math|code &w=<px host width>
+-->
+<link rel="stylesheet" href="/katex/katex.min.css">
+<link rel="stylesheet" href="/beamd/src/mdeditor.css">
+<style>
+  html, body{ margin: 0; background: #ffffff; }
+  body{ font-family: "Segoe UI", system-ui, -apple-system, "Microsoft YaHei", sans-serif; }
+  #host{ padding: 24px; background: #ffffff; }
+  /* let the editor size to its content instead of filling a fixed viewport */
+  #host .mde{ height: auto; }
+  #host .mde-scroll{ flex: none; overflow: visible; padding: 0 0 4px; }
+</style>
+</head>
+<body>
+<div id="host"></div>
+<script src="/katex/katex.min.js"></script>
+<script type="module">
+import { createEditor } from '/beamd/src/index.js';
+
+const SCENES = {
+  hero: [
+    '# Field Notes',
+    '',
+    'A **living Markdown** document where every block stays structured. Inline math $E = mc^2$ and code `const x = 1` stay editable in place.',
+    '',
+    '| Method | Time | Score |',
+    '| :--- | :---: | ---: |',
+    '| KaTeX sync | 12 ms | 98 |',
+    '| Table edit | 8 ms | 95 |',
+    '',
+    '$$',
+    '\\bar{T} = \\frac{1}{n}\\sum_{i=1}^{n} T_i = \\frac{12 + 16 + 21}{3} \\tag{1} \\label{eq:avg}',
+    '$$',
+    '',
+    '```js',
+    'const editor = createEditor(host, {',
+    '  renderers: { katex: window.katex },',
+    '});',
+    '```',
+  ].join('\n'),
+
+  tables: [
+    '| Method | Time | Score |',
+    '| :--- | :---: | ---: |',
+    '| KaTeX sync | 12 ms | 98 |',
+    '| Table edit | 8 ms | 95 |',
+    '| Undo / redo | 4 ms | 99 |',
+  ].join('\n'),
+
+  math: 'Inline math like $E = mc^2$ stays editable in place.',
+
+  code: [
+    '```js',
+    'const editor = createEditor(host, {',
+    '  renderers: { katex: window.katex },',
+    '});',
+    '```',
+  ].join('\n'),
+};
+
+const q = new URLSearchParams(location.search);
+const scene = q.get('scene') || 'hero';
+const width = Number(q.get('w')) || 860;
+const host = document.getElementById('host');
+host.style.width = width + 'px';
+
+window.__scene = scene;
+window.__editor = createEditor(host, {
+  value: SCENES[scene] || SCENES.hero,
+  renderers: { katex: window.katex },
+});
+window.__ready = true;
+</script>
+</body>
+</html>

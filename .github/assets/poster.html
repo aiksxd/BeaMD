@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BeaMD · README poster boards</title>
+<!--
+  BeaMD README poster source. The brand frame, typography and feature captions are drawn
+  in HTML/CSS; the editor UI inside each board is a real screenshot of BeaMD
+  (src/index.js + src/mdeditor.css + KaTeX), captured key-region-only into
+  .github/assets/poster-shots/ by scripts/render-posters.mjs.
+
+  Boards:
+    #board-hero   → poster-hero.png   1600×1000
+    #board-tables → poster-tables.png 1040×800
+    #board-math   → poster-math.png   1040×800
+    #board-code   → poster-code.png   1040×800
+
+  Render: npm run poster  (captures poster-shots/ first, then renders the boards)
+  Open this file directly to preview every board stacked in one page.
+-->
+<style>
+  :root{
+    --sans: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Cascadia Code", Consolas, "SFMono-Regular", Menlo, monospace;
+  }
+  *{ box-sizing: border-box; }
+  html{ background: #02060f; }
+  body{
+    margin: 0; padding: 36px;
+    display: flex; flex-direction: column; align-items: flex-start; gap: 36px;
+    background: #02060f; width: max-content;
+  }
+  .board{
+    position: relative; flex: none; overflow: hidden;
+    background:
+      radial-gradient(ellipse 900px 560px at 88% -10%, rgba(37,99,235,.34), transparent 62%),
+      radial-gradient(ellipse 720px 480px at 2% 108%, rgba(14,165,233,.15), transparent 62%),
+      linear-gradient(135deg, #070c17 0%, #0a1322 46%, #0c1a33 100%);
+    color: #f8fafc; font-family: var(--sans);
+    box-shadow: 0 24px 60px rgba(0,0,0,.45);
+  }
+  .board::before{
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background-image:
+      linear-gradient(rgba(96,165,250,.06) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(96,165,250,.06) 1px, transparent 1px);
+    background-size: 44px 44px;
+    -webkit-mask-image: radial-gradient(ellipse 100% 95% at 55% 45%, #000 35%, transparent 100%);
+    mask-image: radial-gradient(ellipse 100% 95% at 55% 45%, #000 35%, transparent 100%);
+  }
+  .board > *{ position: relative; z-index: 1; }
+
+  /* =====================================================================
+     HERO — 1600 × 1000
+     ===================================================================== */
+  .board-hero{
+    width: 1600px; height: 1000px;
+    padding: 40px 48px;
+    display: flex; gap: 44px;
+  }
+  .hero-copy{
+    width: 590px; flex: none; min-width: 0;
+    display: flex; flex-direction: column; justify-content: center;
+  }
+  .wordmark{
+    font: 800 156px/.92 var(--sans); letter-spacing: -6px; color: #f8fafc;
+    line-height: .92; white-space: nowrap; margin-top: -10px;
+  }
+  .wordmark .md{
+    background: linear-gradient(105deg, #7dd3fc 0%, #38bdf8 38%, #3b82f6 96%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .hero-headline{
+    margin-top: 26px; font: 800 40px/1.18 var(--sans); letter-spacing: -1.4px; white-space: nowrap;
+  }
+  .hero-headline .l1{ color: #f8fafc; display: block; }
+  .hero-headline .l2{
+    display: block; margin-top: 2px;
+    background: linear-gradient(90deg, #60a5fa 0%, #38bdf8 90%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .hero-lede{
+    margin: 20px 0 0; max-width: 572px;
+    font: 400 20px/1.62 var(--sans); color: #94a3b8;
+  }
+  .hero-lede b{ color: #e2e8f0; font-weight: 700; }
+
+  .hero-feats{ margin-top: 46px; display: flex; flex-direction: column; gap: 24px; }
+  .feat{ display: flex; gap: 16px; align-items: flex-start; }
+  /* plain Lucide-style block/feature glyphs — no badge, no rounded background */
+  .feat-ico{
+    flex: none; width: 30px; height: 30px; margin-top: 2px;
+    display: inline-flex; color: #60a5fa;
+  }
+  .feat-ico svg{
+    width: 30px; height: 30px; display: block;
+    fill: none; stroke: currentColor; stroke-width: 1.8;
+    stroke-linecap: round; stroke-linejoin: round;
+  }
+  .feat h3{ margin: 0; font: 700 20.5px/1.3 var(--sans); letter-spacing: -.1px; color: #f1f5f9; }
+  .feat p{ margin: 3px 0 0; font: 400 15.5px/1.45 var(--sans); color: #8ea2bc; }
+
+  /* --- hero right: HTML window chrome + real editor body screenshot --- */
+  .window{
+    flex: 1; min-width: 0; display: flex; flex-direction: column;
+    border-radius: 18px; overflow: hidden; background: #fff; color: #1f2328;
+    border: 1px solid #22375c;
+    box-shadow: 0 36px 90px rgba(0,0,0,.55), 0 0 0 1px rgba(96,165,250,.08);
+  }
+  .titlebar{
+    height: 46px; flex: none; background: #0b1424; border-bottom: 1px solid #1c2c48;
+    display: flex; align-items: center; padding: 0 18px; position: relative;
+    color: #94a3b8; font-family: var(--mono);
+  }
+  .titlebar .dots{ display: flex; gap: 8px; }
+  .titlebar .dot{ width: 11px; height: 11px; border-radius: 50%; }
+  .dot.r{ background: #ff5f57; } .dot.y{ background: #febc2e; } .dot.g{ background: #28c840; }
+  .tb-title{
+    position: absolute; left: 50%; transform: translateX(-50%);
+    padding: 5px 16px; border-radius: 9px; border: 1px solid #1e3355; background: #0f1b31;
+    color: #94a3b8; font: 600 13px/1 var(--mono); letter-spacing: .02em; white-space: nowrap;
+  }
+  .live{
+    margin-left: auto; display: inline-flex; align-items: center; gap: 6px;
+    height: 26px; padding: 0 11px; border-radius: 999px;
+    border: 1px solid #1e5a3a; background: rgba(20,83,45,.35);
+    color: #4ade80; font: 700 11px/1 var(--mono); letter-spacing: .12em;
+  }
+  .live i{ width: 7px; height: 7px; border-radius: 50%; background: #4ade80; box-shadow: 0 0 8px #4ade80; }
+  .win-shot{
+    flex: 1; min-height: 0; background: #fff;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .win-shot img{ display: block; width: 852px; height: auto; }
+
+  /* =====================================================================
+     FEATURE CARDS — 1040 × 800 each
+     ===================================================================== */
+  .board-card{
+    width: 1040px; height: 800px;
+    padding: 44px 40px 0;
+    display: flex; flex-direction: column;
+    background:
+      radial-gradient(ellipse 720px 460px at 82% 4%, rgba(37,99,235,.32), transparent 62%),
+      radial-gradient(ellipse 560px 420px at 4% 104%, rgba(14,165,233,.13), transparent 62%),
+      linear-gradient(155deg, #080f1d 0%, #0b162b 52%, #0d1b38 100%);
+  }
+  .sheet{
+    position: relative; flex: none; height: 508px; border-radius: 18px;
+    background: #fff; overflow: hidden;
+    box-shadow: 0 26px 64px rgba(0,0,0,.45), 0 0 0 1px rgba(148,163,184,.12);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .sheet img{ display: block; max-width: 100%; height: auto; }
+  .shot-tables{ width: 960px; }
+  .shot-math{ width: 960px; }
+  .shot-code{ width: 960px; }
+
+  .card-caption{ margin-top: 30px; padding: 0 6px; }
+  .eyebrow{ font: 700 16px/1 var(--mono); letter-spacing: .16em; color: #38bdf8; }
+  .card-title{
+    margin-top: 12px; font: 800 42px/1.1 var(--sans); letter-spacing: -.9px; color: #f8fafc;
+  }
+  .card-desc{ margin-top: 10px; font: 400 21px/1.45 var(--sans); color: #94a3b8; }
+
+  /* =====================================================================
+     export mode (?board=<id>) — one board fills the viewport exactly
+     ===================================================================== */
+  html.is-export, html.is-export body{
+    margin: 0 !important; padding: 0 !important; gap: 0 !important;
+    width: auto !important; display: block !important; background: #070c17 !important; overflow: hidden !important;
+  }
+  html.is-export .board{ display: none !important; box-shadow: none !important; }
+  html.is-export .board.is-on{ display: flex !important; }
+</style>
+</head>
+<body>
+
+<!-- =========================================================
+     HERO · poster-hero.png (1600×1000)
+     ========================================================= -->
+<section class="board board-hero" id="board-hero" data-file="poster-hero.png" data-w="1600" data-h="1000">
+  <div class="hero-copy">
+    <div class="wordmark">Bea<span class="md">MD</span></div>
+
+    <div class="hero-headline">
+      <span class="l1">Markdown that stays rendered.</span>
+      <span class="l2">Blocks that stay structured.</span>
+    </div>
+
+    <p class="hero-lede">
+      A <b>zero-dependency, native ESM</b> block editor for the web. Edit tables
+      like a spreadsheet, sync TeX with live KaTeX, and select across blocks
+      like a real document.
+    </p>
+
+    <div class="hero-feats">
+      <div class="feat">
+        <span class="feat-ico" aria-hidden="true">
+          <!-- Lucide table-2 (block icon for tables) -->
+          <svg viewBox="0 0 24 24"><path d="M9 3H5a2 2 0 0 0-2 2v4m6-6h10a2 2 0 0 1 2 2v4M9 3v18m0 0h10a2 2 0 0 0 2-2V9M9 21H5a2 2 0 0 1-2-2V9m0 0h18"/></svg>
+        </span>
+        <div><h3>Structured tables</h3><p>Cell ranges, TSV paste and in-cell line breaks — stored as plain GFM.</p></div>
+      </div>
+      <div class="feat">
+        <span class="feat-ico" aria-hidden="true">
+          <!-- Lucide sigma (block icon for formulas) -->
+          <svg viewBox="0 0 24 24"><path d="M18 7V5a1 1 0 0 0-1-1H6.5a.5.5 0 0 0-.4.8l4.5 6a2 2 0 0 1 0 2.4l-4.5 6a.5.5 0 0 0 .4.8H17a1 1 0 0 0 1-1v-2"/></svg>
+        </span>
+        <div><h3>Formula workbench</h3><p>Click rendered math to place the TeX caret; preview and source stay in sync.</p></div>
+      </div>
+      <div class="feat">
+        <span class="feat-ico" aria-hidden="true">
+          <!-- Lucide square-code (block icon for code fences) -->
+          <svg viewBox="0 0 24 24"><path d="m10 9-3 3 3 3"/><path d="m14 15 3-3-3-3"/><rect x="3" y="3" width="18" height="18" rx="2"/></svg>
+        </span>
+        <div><h3>Editable fences</h3><p>Edit code language tokens in place and copy formulas or code in one click.</p></div>
+      </div>
+      <div class="feat">
+        <span class="feat-ico" aria-hidden="true">
+          <!-- Lucide undo-2 -->
+          <svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+        </span>
+        <div><h3>Document selection &amp; undo</h3><p>Cross-block highlights with live Markdown markers, plus global undo / redo.</p></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="window">
+    <div class="titlebar">
+      <div class="dots"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span></div>
+      <div class="tb-title">beamd / live editor</div>
+      <div class="live"><i></i>LIVE</div>
+    </div>
+    <div class="win-shot">
+      <img src="poster-shots/hero-body.png" alt="Real BeaMD editor: Field Notes document with table, open KaTeX formula workbench and editable code block">
+    </div>
+  </div>
+</section>
+
+<!-- =========================================================
+     CARD 01 · structured tables — poster-tables.png (1040×800)
+     ========================================================= -->
+<section class="board board-card" id="board-tables" data-file="poster-tables.png" data-w="1040" data-h="800">
+  <div class="sheet">
+    <img class="shot-tables" src="poster-shots/tables.png" alt="Real BeaMD table block with a dragged cell range across both data rows">
+  </div>
+  <div class="card-caption">
+    <div class="eyebrow">01 · STRUCTURED TABLES</div>
+    <div class="card-title">Select cells like a spreadsheet</div>
+    <div class="card-desc">Drag a cell range, paste TSV, add rows — the Markdown never leaves GFM.</div>
+  </div>
+</section>
+
+<!-- =========================================================
+     CARD 02 · inline math — poster-math.png (1040×800)
+     ========================================================= -->
+<section class="board board-card" id="board-math" data-file="poster-math.png" data-w="1040" data-h="800">
+  <div class="sheet">
+    <img class="shot-math" src="poster-shots/math.png" alt="Real BeaMD inline-math atom being edited: rendered preview caret and TeX source caret aligned at the same position">
+  </div>
+  <div class="card-caption">
+    <div class="eyebrow">02 · INLINE MATH</div>
+    <div class="card-title">Two states, one atom</div>
+    <div class="card-desc">Click to edit TeX in place — source and preview carets stay in sync.</div>
+  </div>
+</section>
+
+<!-- =========================================================
+     CARD 03 · code fences — poster-code.png (1040×800)
+     ========================================================= -->
+<section class="board board-card" id="board-code" data-file="poster-code.png" data-w="1040" data-h="800">
+  <div class="sheet">
+    <img class="shot-code" src="poster-shots/code.png" alt="Real BeaMD code fence with the editable ```js language token focused and the js token selected">
+  </div>
+  <div class="card-caption">
+    <div class="eyebrow">03 · CODE FENCES</div>
+    <div class="card-title">The fence is editable</div>
+    <div class="card-desc">Edit the language token in place, fold backticks to downgrade, copy in one click.</div>
+  </div>
+</section>
+
+<script>
+  // Preview: open normally to see all boards stacked.
+  // Export: ?board=hero|tables|math|code isolates a single board for exact-size capture.
+  (function () {
+    var id = new URLSearchParams(location.search).get('board');
+    if (!id) return;
+    var root = document.documentElement;
+    root.classList.add('is-export');
+    var target = document.getElementById('board-' + id);
+    if (target) {
+      target.classList.add('is-on');
+      document.title = target.dataset.file || id;
+    }
+  })();
+</script>
+</body>
+</html>

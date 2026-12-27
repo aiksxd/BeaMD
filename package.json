@@ -1,0 +1,52 @@
+{
+  "name": "beamd",
+  "version": "0.2.0",
+  "description": "BeaMD — 零依赖、原生 ESM 的块级混合 Markdown 编辑器：表格、KaTeX 公式、代码块、跨块选区与全局撤销重做。",
+  "type": "module",
+  "license": "MIT",
+  "author": "BeaMD contributors",
+  "keywords": [
+    "markdown",
+    "editor",
+    "wysiwym",
+    "contenteditable",
+    "table",
+    "katex",
+    "esm",
+    "zero-dependency"
+  ],
+  "main": "./src/index.js",
+  "module": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./style.css": "./src/mdeditor.css",
+    "./mdeditor.css": "./src/mdeditor.css",
+    "./core/*": "./src/core/*",
+    "./features/*": "./src/features/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src",
+    "README.md",
+    "README.zh-CN.md",
+    "CHANGELOG.md",
+    "CONTRIBUTING.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "sideEffects": [
+    "*.css"
+  ],
+  "scripts": {
+    "test": "node --test tests/core.test.mjs",
+    "test:e2e": "node tests/e2e.mjs",
+    "test:all": "node --test tests/core.test.mjs && node tests/e2e.mjs",
+    "poster": "node scripts/render-posters.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.48.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
