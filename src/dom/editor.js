@@ -21,7 +21,7 @@ import { openPopupMenu, closePopup } from './overlay.js';
 import { blockIconSVG, blockIconLabel } from './block-icons.js';
 import { buildCaretTex, mapPreviewClickToCaret } from '../features/math-caret.js';
 import { buildTextBlockView, buildHrBlockView, applyQuoteChrome, quoteDepth, blockMarkerText } from '../blocks/text-blocks.js';
-import { buildCodeBlockView, autosizeCode } from '../blocks/code.js';
+import { buildCodeBlockView, autosizeCode, refreshCodeHighlight } from '../blocks/code.js';
 import { buildMathBlockView } from '../blocks/math.js';
 import { buildTableBlockView } from '../features/table-editor.js';
 import { buildExcalidrawBlockView } from '../blocks/excalidraw.js';
@@ -2444,6 +2444,7 @@ export function createEditor(hostEl, options){
     b.inlines = parseInline(b.code);
     b.dirty = true;
     autosizeCode(ta);
+    refreshCodeHighlight(ta, b.lang, state.renderers);
     emit('user');
     scheduleHistory('type');
   }

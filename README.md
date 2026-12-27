@@ -36,11 +36,11 @@ BeaMD `0.2.0` supports:
 - 🧱 **Block-based hybrid editing**: text blocks (paragraph, heading, list, task, quote) use `contenteditable` with editable Markdown markers; tables, formulas, code, Excalidraw and raw HTML are structured blocks with stable IDs.
 - 📊 **Spreadsheet-like tables**: row/column selection, insert/delete rows and columns, alignment, transpose, TSV paste, in-cell newlines, drag-to-select cells inside a table, and whole-card selection when dragged from body text.
 - 🧮 **KaTeX formula workbench**: block `$$…$$` and inline `$…$` two-state editing, editable `$` / `$$` fences with automatic downgrade, templates/symbols/matrix builder, `\` command completion, `\tag` / `\label` / `\eqref` numbering, copy-TeX button, bidirectional source ↔ preview caret sync (including first click on a multiline preview).
-- 💻 **Editable fenced code**: edit the full ```` ```lang ```` fence in place, change language by typing, delete backticks to downgrade to inline code or plain text, auto-sizing textarea, Tab indentation and copy button.
+- 💻 **Editable fenced code with highlight.js**: edit the full ```` ```lang ```` fence in place, change language by typing for live re-highlighting, delete backticks to downgrade to inline code or plain text, auto-sizing textarea, Tab indentation and copy button. Inject highlight.js via `renderers.hljs`; token colors follow a host `data-theme="dark"` ancestor.
 - 🎯 **Careful caret & selection model**: boundary carets beside widgets, `Shift` block selection and two-step delete, `Shift+↑/↓` cross-block selection with a continuous highlight band, Markdown markers revealed in selected blocks, character-level drag selection with cross-line extension, and visual-line `↑/↓` navigation.
 - ↩️ **Global undo / redo**: debounced coalescing (~500 ms) for continuous typing, independent structural steps, configurable history size, `Ctrl/⌘+Z`, `Ctrl/⌘+Shift+Z` and `Ctrl+Y`.
 - 📝 **Round-trip fidelity**: parse → serialize is byte-for-byte for untouched content; unchanged blocks keep their original source slice, dirty blocks are rebuilt deterministically.
-- 🎨 **Renderer injection & host theming**: KaTeX (and future Excalidraw / highlight / mermaid renderers) is injected by the host via `renderers`; CSS variables inherit host tokens (`--surface`, `--txt`, `--brand`, …) with standalone fallbacks.
+- 🎨 **Renderer injection & host theming**: KaTeX and highlight.js (plus future Excalidraw / mermaid renderers) are injected by the host via `renderers`; CSS variables inherit host tokens (`--surface`, `--txt`, `--brand`, …) with standalone fallbacks.
 - 🧩 **Zero-build ESM distribution**: ships as plain ES modules and one CSS file; no bundler, wasm or runtime dependency. Icons come from Lucide (ISC/MIT, see [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)).
 
 ## Quick start
@@ -53,16 +53,17 @@ The host container needs a height — the editor fills its parent:
 <link rel="stylesheet" href="./beamd/src/mdeditor.css">
 <div id="app" style="height: 100vh"></div>
 
-<!-- Optional: load KaTeX however you prefer and pass it as renderers.katex -->
+<!-- Optional: load KaTeX and highlight.js however you prefer, then pass renderers.katex / renderers.hljs -->
 <link rel="stylesheet" href="/vendor/katex/katex.min.css">
 <script src="/vendor/katex/katex.min.js"></script>
+<script src="/vendor/highlight/highlight.min.js"></script>
 
 <script type="module">
   import { createEditor } from './beamd/src/index.js';
 
   const editor = createEditor(document.getElementById('app'), {
-    value: '# BeaMD\n\nA paragraph with inline math $a^2+b^2=c^2$.\n\n| A | B |\n| --- | --- |\n| 1 | 2 |',
-    renderers: { katex: window.katex }, // optional; formulas fall back to monospace source
+    value: '# BeaMD\n\nA paragraph with inline math $a^2+b^2=c^2$.\n\n```js\nconst a = 1;\n```',
+    renderers: { katex: window.katex, hljs: window.hljs }, // optional; fall back to readable source
     onChange: ({ md, source }) => console.log(source, md),
     onHistory: ({ canUndo, canRedo }) => console.log(canUndo, canRedo),
   });
@@ -79,7 +80,7 @@ import { createEditor } from 'beamd';
 import 'beamd/style.css';
 ```
 
-KaTeX is deliberately **not** bundled — inject the version your app already uses. Without a renderer, formulas render as a readable monospace fallback.
+KaTeX and highlight.js are deliberately **not** bundled — inject the builds your app already uses. Without a renderer, formulas and code blocks fall back to readable monospace source. Syntax colors switch automatically when a host sets `data-theme="dark"` on `<html>` (or on `.mde`).
 
 ## API
 
@@ -90,7 +91,7 @@ KaTeX is deliberately **not** bundled — inject the version your app already us
 | `value` | `string` | Initial Markdown document |
 | `mode` | `'edit' \| 'read'` | Initial mode (default `'edit'`) |
 | `placeholder` | `string` | Empty-document placeholder |
-| `renderers` | `{ katex? }` | Renderer injection (`katex` needs `renderToString`) |
+| `renderers` | `{ katex?, hljs? }` | Renderer injection (`katex` needs `renderToString`; `hljs` is a highlight.js v11 instance with `highlight`/`getLanguage`) |
 | `historyLimit` | `number` | Maximum undo snapshots (default `120`) |
 | `onInput(md)` | `function` | Fired on user input |
 | `onChange({ md, source })` | `function` | Fired on any model change; `source` identifies the origin |
@@ -168,7 +169,7 @@ README posters are composed in HTML/CSS: `.github/assets/poster.html` holds the 
 | ✅ | **M2** — structured table editor, inside/outside selection split |
 | ✅ | **M3** — formula workbench, numbering/references, bidirectional caret sync, inline two-state editing |
 | 🚧 | **M4** — real Excalidraw mounting and `features/excalidraw-adapter.js` (currently a scene-summary placeholder) |
-| 🚧 | **M5** — host-injected syntax highlighting / mermaid preview (code blocks currently plain-text editing) |
+| 🚧 | **M5** — mermaid preview (host-injected highlight.js syntax highlighting is available) |
 | 🚧 | **M6** — `EditorSurface` host adapter, BeaSense migration and Vditor removal |
 
 ## Contributing

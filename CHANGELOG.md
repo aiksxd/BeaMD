@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### 代码高亮联动
+
+- 宿主通过 `renderers.hljs` 注入 highlight.js v11；代码块使用透明 textarea + 底层高亮层，保持原生光标/选区/滚动同步，输入与语言切换即时重算。
+- 语言解析对齐 Vditor：已知语言着色，空语言/未知语言/异常安全回退为转义纯文本；`tab` 缩进与复制按钮行为不变。
+- 语法 token 采用 GitHub 浅色 / `github-dark` 深色调色板，随宿主 `data-theme="dark"` 自动切换；仅改颜色、不改字重斜体，避免与 textarea 光标错位。
+- 独立文档窗口引入本地 highlight.js；Vditor 渲染面在 `setTheme()` 第三参同步切换 `github` / `github-dark` 样式。
+
 ### 移动端与触控
 
 - 窄屏排版：收紧滚动与左侧手柄留白，标题字号回归 1em 基准（不再叠加浏览器 `h1` 默认字号）。
@@ -35,5 +42,5 @@
 ## 尚未完成
 
 - M4 Excalidraw 真实画布挂载与适配器（当前为场景摘要占位）。
-- M5 代码高亮 / mermaid 注入与懒加载。
+- M5 mermaid 注入与懒加载（代码高亮已接入 highlight.js）。
 - M6 宿主兼容句柄、`compat/` 迁移壳、设置开关与 BeaSense 主链路替换。

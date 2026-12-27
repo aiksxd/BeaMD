@@ -18,6 +18,18 @@
   --mde-danger: var(--danger, #dc2626);
   --mde-mono: var(--mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
   --mde-shadow: var(--shadow, 0 8px 24px rgba(0, 0, 0, .12));
+  /* Code syntax tokens follow GitHub light; dark palette overrides below. */
+  --mde-hl-keyword: #d73a49;
+  --mde-hl-title: #6f42c1;
+  --mde-hl-attr: #005cc5;
+  --mde-hl-string: #032f62;
+  --mde-hl-builtin: #e36209;
+  --mde-hl-comment: #6a737d;
+  --mde-hl-name: #22863a;
+  --mde-hl-section: #005cc5;
+  --mde-hl-bullet: #735c0f;
+  --mde-hl-add: #22863a;
+  --mde-hl-del: #b31d28;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -25,6 +37,21 @@
   background: var(--mde-bg);
   color: var(--mde-txt);
   font-family: var(--font, system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif);
+}
+
+[data-theme="dark"] .mde,
+.mde[data-theme="dark"]{
+  --mde-hl-keyword: #ff7b72;
+  --mde-hl-title: #d2a8ff;
+  --mde-hl-attr: #79c0ff;
+  --mde-hl-string: #a5d6ff;
+  --mde-hl-builtin: #ffa657;
+  --mde-hl-comment: #8b949e;
+  --mde-hl-name: #7ee787;
+  --mde-hl-section: #1f6feb;
+  --mde-hl-bullet: #f2cc60;
+  --mde-hl-add: #aff5b4;
+  --mde-hl-del: #ffdcd7;
 }
 
 .mde-scroll{
@@ -337,12 +364,72 @@
 .blk-code-lang::placeholder{color: var(--mde-txt-muted);}
 .blk-code-lang[readonly]{cursor: default;}
 .mde.is-read .blk-code-head:focus-within{background: color-mix(in srgb, var(--mde-surface-hover) 55%, transparent); box-shadow: none;}
-.blk-code-ta{
-  display: block; width: 100%; box-sizing: border-box; border: 0; outline: none; background: transparent;
+/* Highlight layer sits behind a transparent textarea so caret and selection stay native. */
+.blk-code-body{position: relative;}
+.blk-code-hl{
+  position: absolute; inset: 0; overflow: hidden; pointer-events: none;
+  user-select: none; -webkit-user-select: none;
+}
+.blk-code-hl-pre{
+  margin: 0; padding: 10px 12px; border: 0; background: transparent;
   color: var(--mde-txt); font-family: var(--mde-mono); font-size: 13px; line-height: 1.65;
+  tab-size: 2; white-space: pre; overflow: visible; will-change: transform;
+}
+.blk-code-hl code.hljs{
+  display: block; padding: 0; overflow: visible; background: transparent; color: var(--mde-txt);
+  font: inherit; font-weight: inherit; font-style: normal; letter-spacing: inherit;
+}
+/* Color-only token styles keep glyph widths identical to the textarea text. */
+.blk-code-hl .hljs-doctag,
+.blk-code-hl .hljs-keyword,
+.blk-code-hl .hljs-meta .hljs-keyword,
+.blk-code-hl .hljs-template-tag,
+.blk-code-hl .hljs-template-variable,
+.blk-code-hl .hljs-type,
+.blk-code-hl .hljs-variable.language_{color: var(--mde-hl-keyword);}
+.blk-code-hl .hljs-title,
+.blk-code-hl .hljs-title.class_,
+.blk-code-hl .hljs-title.class_.inherited__,
+.blk-code-hl .hljs-title.function_{color: var(--mde-hl-title);}
+.blk-code-hl .hljs-attr,
+.blk-code-hl .hljs-attribute,
+.blk-code-hl .hljs-literal,
+.blk-code-hl .hljs-meta,
+.blk-code-hl .hljs-number,
+.blk-code-hl .hljs-operator,
+.blk-code-hl .hljs-selector-attr,
+.blk-code-hl .hljs-selector-class,
+.blk-code-hl .hljs-selector-id,
+.blk-code-hl .hljs-variable{color: var(--mde-hl-attr);}
+.blk-code-hl .hljs-meta .hljs-string,
+.blk-code-hl .hljs-regexp,
+.blk-code-hl .hljs-string{color: var(--mde-hl-string);}
+.blk-code-hl .hljs-built_in,
+.blk-code-hl .hljs-symbol{color: var(--mde-hl-builtin);}
+.blk-code-hl .hljs-code,
+.blk-code-hl .hljs-comment,
+.blk-code-hl .hljs-formula{color: var(--mde-hl-comment);}
+.blk-code-hl .hljs-name,
+.blk-code-hl .hljs-quote,
+.blk-code-hl .hljs-selector-pseudo,
+.blk-code-hl .hljs-selector-tag{color: var(--mde-hl-name);}
+.blk-code-hl .hljs-section{color: var(--mde-hl-section);}
+.blk-code-hl .hljs-bullet{color: var(--mde-hl-bullet);}
+.blk-code-hl .hljs-addition{color: var(--mde-hl-add);}
+.blk-code-hl .hljs-deletion{color: var(--mde-hl-del);}
+.blk-code-ta{
+  position: relative; z-index: 1;
+  display: block; width: 100%; box-sizing: border-box; border: 0; outline: none; background: transparent;
+  color: transparent; -webkit-text-fill-color: transparent; caret-color: var(--mde-txt);
+  font-family: var(--mde-mono); font-size: 13px; line-height: 1.65;
   padding: 10px 12px; resize: none; overflow: hidden; tab-size: 2; white-space: pre; min-height: 38px;
 }
+.blk-code-ta::placeholder{color: var(--mde-txt-muted); -webkit-text-fill-color: var(--mde-txt-muted);}
 .blk-code-ta[readonly]{cursor: default;}
+.blk-code-wrap.is-composing .blk-code-hl{visibility: hidden;}
+.blk-code-wrap.is-composing .blk-code-ta{
+  color: var(--mde-txt); -webkit-text-fill-color: var(--mde-txt);
+}
 
 /* Math blocks. */
 .blk-math{

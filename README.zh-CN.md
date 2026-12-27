@@ -36,11 +36,11 @@ BeaMD `0.2.0` 支持：
 - 🧱 **块级混合编辑**：段落、标题、列表、任务、引用等文本块使用 `contenteditable`，激活时行首 Markdown 标记可编辑；表格、公式、代码、Excalidraw、原始 HTML 是带稳定块 ID 的结构化容器。
 - 📊 **电子表格级表格**：整行/整列选择、增删行列、对齐、转置、TSV 粘贴、单元格内换行、表内拖动选格，以及从正文拖入时整卡片参与选区。
 - 🧮 **KaTeX 公式工作台**：块级 `$$…$$` 与行内 `$…$` 两态编辑；`$` / `$$` 围栏在编辑框内可删改并自动降级；模板 / 符号 / 矩阵生成器、`\` 命令补全、`\tag` / `\label` / `\eqref` 编号、复制 TeX 按钮；源码光标 ↔ 预览光标双向同步（包括首次点击多行公式预览直接按点击位置落点）。
-- 💻 **可编辑围栏代码块**：直接编辑完整 ```` ```lang ```` 围栏并切换语言；删反引号自动降级为行内代码或普通文本；高度自适应、Tab 缩进、复制按钮。
+- 💻 **可编辑围栏代码块 + highlight.js 联动**：直接编辑完整 ```` ```lang ```` 围栏并切换语言，实时重算高亮；删反引号自动降级为行内代码或普通文本；高度自适应、Tab 缩进、复制按钮。通过 `renderers.hljs` 注入 highlight.js，token 配色跟随宿主 `data-theme="dark"` 祖先节点。
 - 🎯 **精细的光标与选区模型**：独立容器左右边界光标、`Shift` 整块选中与两段式删除、`Shift+↑/↓` 跨块选区与连续高亮带、选中块展开 Markdown 标记、激活文本块内字符级拖选并可跨行跨块、按可视行 `↑/↓` 切行。
 - ↩️ **全局撤销 / 重做**：连续输入约 500 ms 防抖合并为一步，结构性修改独立入栈；历史上限可配置；支持 `Ctrl/⌘+Z`、`Ctrl/⌘+Shift+Z`、`Ctrl+Y`。
 - 📝 **往返保真**：解析 → 序列化对未修改内容逐字节一致；未触碰的块保留原始切片，脏块才确定性重建。
-- 🎨 **渲染器注入与宿主主题**：KaTeX（以及未来的 Excalidraw / 代码高亮 / mermaid 渲染器）由宿主通过 `renderers` 注入；CSS 变量继承宿主令牌（`--surface`、`--txt`、`--brand` 等），并带独立演示回退色。
+- 🎨 **渲染器注入与宿主主题**：KaTeX 与 highlight.js（以及未来的 Excalidraw / mermaid 渲染器）由宿主通过 `renderers` 注入；CSS 变量继承宿主令牌（`--surface`、`--txt`、`--brand` 等），并带独立演示回退色。
 - 🧩 **零构建 ESM 分发**：直接以原生 ES 模块和单个 CSS 文件交付；无打包器、无 wasm、无运行时依赖。图标来自 Lucide（ISC/MIT，见 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)）。
 
 ## 快速开始
@@ -53,16 +53,17 @@ BeaMD `0.2.0` 支持：
 <link rel="stylesheet" href="./beamd/src/mdeditor.css">
 <div id="app" style="height: 100vh"></div>
 
-<!-- 可选：按你的方式引入 KaTeX，并通过 renderers.katex 注入 -->
+<!-- 可选：按你的方式引入 KaTeX 与 highlight.js，并通过 renderers.katex / renderers.hljs 注入 -->
 <link rel="stylesheet" href="/vendor/katex/katex.min.css">
 <script src="/vendor/katex/katex.min.js"></script>
+<script src="/vendor/highlight/highlight.min.js"></script>
 
 <script type="module">
   import { createEditor } from './beamd/src/index.js';
 
   const editor = createEditor(document.getElementById('app'), {
-    value: '# BeaMD\n\n含行内公式 $a^2+b^2=c^2$ 的段落。\n\n| A | B |\n| --- | --- |\n| 1 | 2 |',
-    renderers: { katex: window.katex }, // 可选；不传时公式以等宽源码回退显示
+    value: '# BeaMD\n\n含行内公式 $a^2+b^2=c^2$ 的段落。\n\n```js\nconst a = 1;\n```',
+    renderers: { katex: window.katex, hljs: window.hljs }, // 可选；不传时回退为可读源码
     onChange: ({ md, source }) => console.log(source, md),
     onHistory: ({ canUndo, canRedo }) => console.log(canUndo, canRedo),
   });
@@ -79,7 +80,7 @@ import { createEditor } from 'beamd';
 import 'beamd/style.css';
 ```
 
-BeaMD 刻意**不打包** KaTeX —— 由宿主注入应用已有的版本；未提供渲染器时，公式以可读的等宽源码回退显示。
+BeaMD 刻意**不打包** KaTeX 与 highlight.js —— 由宿主注入应用已有的版本；未提供渲染器时，公式与代码块都以可读的等宽源码回退显示。宿主在 `<html>`（或 `.mde`）上设置 `data-theme="dark"` 时，代码高亮配色会自动切换。
 
 ## API
 
@@ -90,7 +91,7 @@ BeaMD 刻意**不打包** KaTeX —— 由宿主注入应用已有的版本；�
 | `value` | `string` | 初始 Markdown 文档 |
 | `mode` | `'edit' \| 'read'` | 初始模式（默认 `'edit'`） |
 | `placeholder` | `string` | 空文档占位文字 |
-| `renderers` | `{ katex? }` | 渲染器注入（`katex` 需提供 `renderToString`） |
+| `renderers` | `{ katex?, hljs? }` | 渲染器注入（`katex` 需提供 `renderToString`；`hljs` 为带 `highlight`/`getLanguage` 的 highlight.js v11 实例） |
 | `historyLimit` | `number` | 历史快照上限（默认 `120`） |
 | `onInput(md)` | `function` | 用户输入时触发 |
 | `onChange({ md, source })` | `function` | 任意模型变更时触发；`source` 标识变更来源 |
@@ -167,7 +168,7 @@ README 海报由 HTML/CSS 排版合成：`.github/assets/poster.html` 内含四�
 | ✅ | **M2** —— 结构化表格编辑器、表格内外选区拆分 |
 | ✅ | **M3** —— 公式工作台、编号 / 引用、双向光标同步、行内两态编辑 |
 | 🚧 | **M4** —— Excalidraw 真实画布挂载与 `features/excalidraw-adapter.js`（当前为场景摘要占位） |
-| 🚧 | **M5** —— 宿主注入语法高亮 / mermaid 预览（当前代码块为纯文本编辑） |
+| 🚧 | **M5** —— mermaid 预览（宿主注入 highlight.js 的代码语法高亮已完成） |
 | 🚧 | **M6** —— `EditorSurface` 宿主适配、BeaSense 迁移与 Vditor 移除 |
 
 ## 参与贡献

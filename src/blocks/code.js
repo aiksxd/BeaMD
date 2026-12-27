@@ -9,11 +9,23 @@
 const FENCE = '```';
 
 import { makeCopyButton } from '../dom/copy-button.js';
+import { highlightCodeHTML } from '../features/code-highlight.js';
 
 export function autosizeCode(ta){
   if (!ta) return;
   ta.style.height = 'auto';
   ta.style.height = Math.max(38, ta.scrollHeight) + 'px';
+}
+
+/** Refresh the highlighted layer behind a code textarea and sync its scroll offset. */
+export function refreshCodeHighlight(ta, lang, renderers){
+  if (!ta || !ta.closest) return;
+  const box = ta.closest('.blk-code-wrap');
+  const codeEl = box && box.querySelector('.blk-code-hl code');
+  if (!codeEl) return;
+  codeEl.innerHTML = highlightCodeHTML(ta.value, lang, renderers && renderers.hljs);
+  const pre = codeEl.parentElement;
+  if (pre) pre.style.transform = 'translate(' + (-ta.scrollLeft || 0) + 'px,' + (-ta.scrollTop || 0) + 'px)';
 }
 
 /** Parse fence input: `ticks` is the leading backtick count, `lang` the trimmed language name. */
@@ -100,6 +112,7 @@ export function buildCodeBlockView(ctx, b){
     b.lang = next;
     b.dirty = true;
     changed = true;
+    refresh();
     ctx.notifyUser();
   });
 
@@ -123,6 +136,7 @@ export function buildCodeBlockView(ctx, b){
       markerMode = false;
       lang.classList.remove('is-marker');
       lang.value = origLang;
+      refresh();
       lang.blur();
       return;
     }
@@ -172,6 +186,18 @@ export function buildCodeBlockView(ctx, b){
     lang.focus();
   });
 
+  const body = document.createElement('div');
+  body.className = 'blk-code-body';
+  const hl = document.createElement('div');
+  hl.className = 'blk-code-hl';
+  hl.setAttribute('aria-hidden', 'true');
+  const hlPre = document.createElement('pre');
+  hlPre.className = 'blk-code-hl-pre';
+  const hlCode = document.createElement('code');
+  hlCode.className = 'hljs';
+  hlPre.appendChild(hlCode);
+  hl.appendChild(hlPre);
+
   const ta = document.createElement('textarea');
   ta.className = 'blk-code-ta';
   ta.spellcheck = false;
@@ -180,9 +206,25 @@ export function buildCodeBlockView(ctx, b){
   ta.setAttribute('aria-label', '代码块');
   ta.placeholder = '在这里写代码…';
 
+  function refresh(){
+    refreshCodeHighlight(ta, b.lang || '', ctx.renderers);
+  }
+  function syncScroll(){
+    hlPre.style.transform = 'translate(' + (-ta.scrollLeft || 0) + 'px,' + (-ta.scrollTop || 0) + 'px)';
+  }
+  ta.addEventListener('scroll', syncScroll);
+  ta.addEventListener('compositionstart', () => box.classList.add('is-composing'));
+  ta.addEventListener('compositionend', () => {
+    box.classList.remove('is-composing');
+    refresh();
+  });
+
+  body.appendChild(hl);
+  body.appendChild(ta);
   box.appendChild(head);
-  box.appendChild(ta);
+  box.appendChild(body);
   wrap.appendChild(box);
+  refresh();
   requestAnimationFrame(() => autosizeCode(ta));
   return wrap;
 }

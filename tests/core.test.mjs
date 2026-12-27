@@ -9,6 +9,7 @@ import { createHistory } from '../src/core/history.js';
 import { tableToGrid, insertTableRow, deleteTableCol, pasteTableTSV, transposeTable } from '../src/core/table-ops.js';
 import { parseMathMeta, buildMathIndex, resolveEqref, addFormulaTag, planRenumberTags } from '../src/features/math-numbering.js';
 import { cleanMathWithMap, sourceOffsetForClean, buildCaretTex, mathCaretCandidates, CARET_MARKER_CLASS } from '../src/features/math-caret.js';
+import { highlightCodeHTML, resolveCodeLanguage } from '../src/features/code-highlight.js';
 
 const SAMPLE = `# BeaMD
 
@@ -166,6 +167,23 @@ test('公式光标：安全边界、\\label 清理与 \\tag 收敛', () => {
   const built = buildCaretTex(tex, tex.indexOf('b'));
   assert.ok(built.tex.includes(CARET_MARKER_CLASS));
   assert.ok(built.tex.indexOf(CARET_MARKER_CLASS) < built.tex.indexOf('\\tag'));
+});
+
+test('代码高亮：已知语言高亮，未知/空语言安全回退', () => {
+  const calls = [];
+  const hljs = {
+    getLanguage: (name) => (['js', 'python'].includes(String(name).toLowerCase()) ? { name } : null),
+    highlight: (code, opts) => { calls.push(opts); return { value: '<span class="hljs-keyword">const</span> ' + code.slice(6) }; },
+  };
+  assert.equal(resolveCodeLanguage('JS', hljs), 'js');
+  assert.equal(resolveCodeLanguage('unknown', hljs), 'plaintext');
+  assert.equal(highlightCodeHTML('const a = 1;', 'js', hljs), '<span class="hljs-keyword">const</span> a = 1;');
+  assert.deepEqual(calls[0], { language: 'js', ignoreIllegals: true });
+  assert.equal(highlightCodeHTML('a < b & c', 'unknown', hljs), 'a &lt; b &amp; c');
+  assert.equal(highlightCodeHTML('a < b', '', hljs), 'a &lt; b');
+  assert.equal(highlightCodeHTML('<b>x</b>', 'js', null), '&lt;b&gt;x&lt;/b&gt;');
+  const throwing = { getLanguage: () => ({}), highlight: () => { throw new Error('bad'); } };
+  assert.equal(highlightCodeHTML('<x>', 'js', throwing), '&lt;x&gt;');
 });
 
 test('改类型 / 斜杠菜单 / 输入规则可独立使用', () => {
