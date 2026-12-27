@@ -44,13 +44,8 @@ export function makeCopyButton(opts){
   btn.setAttribute('aria-label', baseTitle);
   btn.innerHTML = uiIconSVG('copy', 'blk-copy-icon');
   let timer = 0;
-  btn.addEventListener('mousedown', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-  });
-  btn.addEventListener('click', async (e) => {
-    e.preventDefault();
-    e.stopPropagation();
+  let touchStart = null;
+  async function doCopy(){
     let ok = false;
     try {
       const text = typeof o.getText === 'function' ? o.getText() : '';
@@ -68,6 +63,31 @@ export function makeCopyButton(opts){
       btn.title = baseTitle;
       btn.setAttribute('aria-label', baseTitle);
     }, 1200);
+  }
+  btn.addEventListener('touchstart', (e) => {
+    const t = e.touches && e.touches.length === 1 ? e.touches[0] : null;
+    touchStart = t ? { x: t.clientX, y: t.clientY } : null;
+  }, { passive: true });
+  // Touch taps run directly on touchend so a surrounding mousedown capture handler
+  // cannot replace the button before the browser synthesizes a click.
+  btn.addEventListener('touchend', (e) => {
+    const st = touchStart;
+    touchStart = null;
+    if (!st) return;
+    const t = e.changedTouches && e.changedTouches[0];
+    if (!t || Math.abs(t.clientX - st.x) > 10 || Math.abs(t.clientY - st.y) > 10) return;
+    if (e.cancelable) e.preventDefault();
+    e.stopPropagation();
+    doCopy();
+  }, { passive: false });
+  btn.addEventListener('mousedown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+  });
+  btn.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    doCopy();
   });
   return btn;
 }

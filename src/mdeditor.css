@@ -165,7 +165,7 @@
 }
 .blk-text[contenteditable="true"]{outline: none;}
 .blk-p{margin: 0;}
-.blk-h{margin: 0; line-height: 1.4; font-weight: 700;}
+.blk-h{margin: 0; line-height: 1.4; font-weight: 700; font-size: 1em;}
 .blk-h1 .blk-text{font-size: 1.75em;}
 .blk-h2 .blk-text{font-size: 1.4em;}
 .blk-h3 .blk-text{font-size: 1.18em;}
@@ -747,5 +747,39 @@ table.tbl-grid th.mde-align-right[data-r], table.tbl-grid td.mde-align-right[dat
 .mde-pop-hint{
   margin-left: auto; font-size: 11px; color: var(--mde-txt-muted, var(--txt-muted, #6b7280));
   font-family: var(--mde-mono, var(--mono, ui-monospace, monospace)); white-space: nowrap;
+}
+
+/* Narrow screens / touch: tighter gutters and finger-sized controls. */
+@media (max-width: 768px){
+  .mde-scroll{padding: 14px 10px 72px;}
+  .mde-body{padding-left: 36px; font-size: 16px;}
+  .blk-gutter{left: -32px;}
+  .blk-quote .blk-gutter{left: calc(-32px - 16px * var(--mde-quote-depth, 0));}
+  .blk-handle{width: 32px; height: 32px;}
+  .blk-icon{width: 17px; height: 17px;}
+  .blk-copy-btn{width: 34px; height: 34px; top: 4px; right: 4px;}
+  .blk-code-wrap .blk-copy-btn{width: 32px; height: 32px;}
+  .blk-math-side-toggle{width: 32px; height: 32px;}
+  .blk-math-fence-row{width: 36px; height: 30px;}
+  .blk-math-fence{width: 36px; height: 30px; line-height: 30px; font-size: 13px;}
+  .blk-math-fence-end{width: 36px; height: 30px; line-height: 30px;}
+  .blk-math-main .blk-math-ta{padding-right: 42px;}
+  .blk-math-tool{min-width: 34px; height: 34px;}
+  .blk-math-tpl-grid{grid-template-columns: repeat(auto-fill, minmax(34px, 1fr));}
+  .blk-math-tpl-grid .blk-math-tool{height: 34px;}
+  .blk-math-sym-grid{grid-template-columns: repeat(auto-fill, minmax(34px, 1fr));}
+  .blk-math-sym{height: 34px; font-size: 15px;}
+  .blk-math-sym-tab{padding: 6px 8px; font-size: 12px;}
+  .blk-math-step-btn{width: 30px; height: 30px;}
+  .blk-math-mat-style{height: 32px;}
+  .blk-math-sug{padding: 8px 9px;}
+  .tbl-col-heads th{height: 34px;}
+  .tbl-rowhead, .tbl-addrow, .tbl-corner{width: 36px; min-width: 36px; max-width: 36px;}
+  .tbl-addrow-band{height: 34px;}
+  .tbl-addcol-btn, .tbl-tail-add, .tbl-addrow-btn{width: 30px; height: 30px;}
+  .mde-pop-item{padding: 10px 10px;}
+  .mde-btn{min-height: 36px;}
+  .mnode.is-editing{max-width: 100%;}
+  .imath-ta{max-width: calc(100vw - 96px);}
 }
 .mde-pop-sep{height: 1px; background: var(--mde-line, var(--line, #e5e7eb)); margin: 4px 2px;}

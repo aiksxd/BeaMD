@@ -625,8 +625,31 @@ export function buildTableBlockView(ctx, b){
     return best ? { r: Number(best.dataset.r), c: Number(best.dataset.c) } : null;
   }
 
+  let lastTouchAt = 0;
+  let touchStart = null;
+  let suppressClickUntil = 0;
+  gridWrap.addEventListener('touchstart', (e) => {
+    lastTouchAt = Date.now();
+    const t = e.touches && e.touches.length === 1 ? e.touches[0] : null;
+    touchStart = t ? { x: t.clientX, y: t.clientY } : null;
+  }, { passive: true });
+  // Touch taps activate cells/buttons directly; letting the browser synthesize a click
+  // first can blur an active text block and re-render the table, losing the target.
+  gridWrap.addEventListener('touchend', (e) => {
+    const st = touchStart;
+    touchStart = null;
+    if (ctx.mode() !== 'edit' || !st) return;
+    const t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    if (Math.abs(t.clientX - st.x) > 10 || Math.abs(t.clientY - st.y) > 10) return;
+    suppressClickUntil = Date.now() + 700;
+    if (e.cancelable) e.preventDefault();
+    activateTarget(e.target, false);
+  }, { passive: false });
   gridWrap.addEventListener('mousedown', (e) => {
     if (ctx.mode() !== 'edit') return;
+    // Ignore the synthetic mouse event that follows a handled touch tap.
+    if (Date.now() - lastTouchAt < 700) return;
     // Header cells are controls: prevent focus steal on mousedown and handle them in click.
     if (e.target.closest && e.target.closest('button, .tbl-corner, .tbl-rowhead, .tbl-colhead')){
       e.preventDefault();
@@ -691,13 +714,18 @@ export function buildTableBlockView(ctx, b){
 
   gridWrap.addEventListener('click', (e) => {
     if (ctx.mode() !== 'edit') return;
+    if (Date.now() < suppressClickUntil){ suppressClickUntil = 0; e.preventDefault(); return; }
     const isBtn = !!(e.target.closest && e.target.closest('button'));
     if (suppressCellClick && !isBtn){
       suppressCellClick = false;
       e.preventDefault();
       return;
     }
-    const btn = e.target.closest && e.target.closest('button');
+    activateTarget(e.target, e.shiftKey);
+  });
+
+  function activateTarget(target, shiftKey){
+    const btn = target.closest && target.closest('button');
     if (btn){
       if (btn.classList.contains('tbl-hd-btn') && btn.dataset.row != null){ selectBlock('row', Number(btn.dataset.row)); return; }
       if (btn.classList.contains('tbl-hd-btn') && btn.dataset.col != null){ selectBlock('col', Number(btn.dataset.col)); return; }
@@ -708,24 +736,24 @@ export function buildTableBlockView(ctx, b){
       return;
     }
     // Whole-cell hit fallback applies only to row/column headers and the corner; + buttons hit themselves.
-    const colCell = e.target.closest && e.target.closest('.tbl-colhead');
+    const colCell = target.closest && target.closest('.tbl-colhead');
     if (colCell && colCell.dataset.col != null){ selectBlock('col', Number(colCell.dataset.col)); return; }
-    const rowCell = e.target.closest && e.target.closest('.tbl-rowhead');
+    const rowCell = target.closest && target.closest('.tbl-rowhead');
     if (rowCell && rowCell.dataset.row != null){ selectBlock('row', Number(rowCell.dataset.row)); return; }
-    const cornerCell = e.target.closest && e.target.closest('.tbl-corner');
+    const cornerCell = target.closest && target.closest('.tbl-corner');
     if (cornerCell){ openTableMenu(cornerCell.querySelector('.tbl-corner-btn') || cornerCell); return; }
     // Single click edits a cell; skip if it ended a text drag, cross-block selection, or Shift extension.
-    const cellEl = e.target.closest && e.target.closest('th[data-r], td[data-r]');
-    if (cellEl && !e.shiftKey){
+    const cellEl = target.closest && target.closest('th[data-r], td[data-r]');
+    if (cellEl && !shiftKey){
       const sel = window.getSelection();
       if (sel && !sel.isCollapsed && bodyHasSelection(sel)) return;
       const r = Number(cellEl.dataset.r), c = Number(cellEl.dataset.c);
       const d = cellDiv(r, c);
-      if (state.editing && state.editing.r === r && state.editing.c === c && e.target.closest('.tbl-cell') === d) return;
+      if (state.editing && state.editing.r === r && state.editing.c === c && target.closest('.tbl-cell') === d) return;
       if (state.editing) blurCell();
       focusCell(r, c, 'end');
     }
-  });
+  }
 
   function bodyHasSelection(sel){
     try {
