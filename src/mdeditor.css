@@ -870,3 +870,120 @@ table.tbl-grid th.mde-align-right[data-r], table.tbl-grid td.mde-align-right[dat
   .imath-ta{max-width: calc(100vw - 96px);}
 }
 .mde-pop-sep{height: 1px; background: var(--mde-line, var(--line, #e5e7eb)); margin: 4px 2px;}
+
+/* Print: strip editor chrome, force a paper palette, and keep wide content inside the page. */
+@media print{
+  .mde,
+  [data-theme="dark"] .mde,
+  .mde[data-theme="dark"]{
+    --mde-bg:#fff; --mde-edit-bg:#f6f7f9; --mde-surface-hover:#f3f4f6;
+    --mde-line:#cbd5e1; --mde-line-strong:#94a3b8;
+    --mde-txt:#1f2937; --mde-txt-secondary:#374151; --mde-txt-muted:#6b7280;
+    --mde-hl-keyword:#d73a49; --mde-hl-title:#6f42c1; --mde-hl-attr:#005cc5;
+    --mde-hl-string:#032f62; --mde-hl-builtin:#e36209; --mde-hl-comment:#6a737d;
+    --mde-hl-name:#22863a; --mde-hl-section:#005cc5; --mde-hl-bullet:#735c0f;
+    --mde-hl-add:#22863a; --mde-hl-del:#b31d28;
+    color: #1f2937 !important; background: #fff !important;
+  }
+  .mde{
+    display: block !important; flex: 0 0 auto !important;
+    height: auto !important; max-height: none !important; min-height: 0 !important;
+    width: auto !important; max-width: none !important;
+    overflow: visible !important;
+  }
+  .mde .mde-scroll{
+    display: block !important; flex: 0 0 auto !important;
+    height: auto !important; max-height: none !important; min-height: 0 !important;
+    overflow: visible !important; padding: 0 !important; background: #fff !important;
+  }
+  .mde .mde-body{
+    display: block !important; flex: 0 0 auto !important;
+    width: auto !important; max-width: none !important;
+    height: auto !important; min-height: 0 !important;
+    margin: 0 !important; padding: 0 !important;
+    overflow: visible !important; background: #fff !important;
+    color: #1f2937 !important; font-size: 14px !important; line-height: 1.75 !important;
+  }
+  /* Editing affordances and selection chrome never reach paper. */
+  .mde :is(.blk-gutter,.mde-edge-caret,.mde-sel-band,.mde-pop,
+           .blk-copy-btn,.blk-math-copy,.blk-math-hint,
+           .tbl-col-heads,.tbl-rowhead,.tbl-rowtail,.tbl-addrow-row,.tbl-toast){
+    display: none !important;
+  }
+  .mde .blk,
+  .mde .blk.is-active,
+  .mde .blk.is-block-selected,
+  .mde .blk.is-selected-edit{
+    background: transparent !important; box-shadow: none !important;
+  }
+  .mde .blk-code-wrap{
+    background: #f6f7f9 !important; border: 1px solid #cbd5e1 !important; border-radius: 6px !important;
+    break-inside: avoid; page-break-inside: avoid;
+  }
+  .mde .blk-code-head{
+    background: transparent !important; border-bottom: 1px solid #d7dde5 !important; box-shadow: none !important;
+  }
+  .mde .blk-code-lang{padding-right: 11px !important; color: #4b5563 !important;}
+  .mde .blk-code-hl{display: block !important; visibility: visible !important;}
+  .mde .blk-code-ta{
+    color: transparent !important; -webkit-text-fill-color: transparent !important;
+    caret-color: transparent !important;
+  }
+  /* Formula blocks print as plain centered math: no card border, background or copy button. */
+  .mde .blk-mathblock{break-inside: avoid; page-break-inside: avoid;}
+  .mde .blk-math,
+  .mde .blk-mathblock.is-selected-edit .blk-math{
+    border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
+    background: transparent !important; padding: 4px 0 !important; margin: 6px 0 !important;
+  }
+  .mde .blk-math-work{display: block !important;}
+  .mde .blk-math-main{display: block !important;}
+  .mde .blk-math :is(.blk-math-ta,.blk-math-divider,.blk-math-err,.blk-math-side,
+                     .blk-math-side-toggle,.blk-math-suggest,.blk-math-fence-row,.blk-math-fence-end){
+    display: none !important;
+  }
+  .mde .katex-display{
+    margin: .4em 0 !important; overflow: visible !important;
+    break-inside: avoid; page-break-inside: avoid;
+  }
+  /* Tables: turn the scrollable editor grid into a paper-width table with wrapping cells. */
+  .mde .tbl-box{
+    border: 0 !important; border-radius: 0 !important; background: transparent !important;
+    overflow: visible !important; margin: 8px 0 !important;
+  }
+  .mde .tbl-stage{
+    overflow: visible !important; background: transparent !important; max-width: none !important;
+  }
+  .mde .tbl-grid-wrap{min-width: 0 !important; outline: none !important;}
+  .mde table.tbl-grid{
+    display: table !important; width: 100% !important; max-width: 100% !important; min-width: 0 !important;
+    table-layout: auto !important; border-collapse: collapse !important; border-spacing: 0 !important;
+    font-size: 11.5px !important; white-space: normal !important;
+  }
+  .mde table.tbl-grid th[data-r],
+  .mde table.tbl-grid td[data-r],
+  .mde table.tbl-grid th[data-r].is-sel,
+  .mde table.tbl-grid td[data-r].is-sel,
+  .mde table.tbl-grid th[data-r].is-range,
+  .mde table.tbl-grid td[data-r].is-range,
+  .mde .blk-tableblock.is-selected-edit table.tbl-grid th[data-r],
+  .mde .blk-tableblock.is-selected-edit table.tbl-grid td[data-r]{
+    min-width: 0 !important; max-width: none !important; width: auto !important;
+    border: 1px solid #cbd5e1 !important; border-right: 1px solid #cbd5e1 !important;
+    background: transparent !important; padding: 0 !important;
+    position: static !important; box-shadow: none !important;
+  }
+  .mde table.tbl-grid .tbl-header-row th[data-r],
+  .mde table.tbl-grid .tbl-header-row th[data-r].is-sel,
+  .mde table.tbl-grid .tbl-header-row th[data-r].is-range{
+    background: #f3f4f6 !important; font-weight: 600 !important;
+  }
+  .mde table.tbl-grid thead{display: table-header-group !important;}
+  .mde table.tbl-grid tr{break-inside: avoid !important; page-break-inside: avoid !important;}
+  .mde table.tbl-grid .tbl-cell{
+    min-height: 0 !important; padding: 4px 6px !important;
+    white-space: normal !important; word-break: break-word !important; overflow-wrap: anywhere !important;
+    box-shadow: none !important; background: transparent !important; line-height: 1.45 !important;
+  }
+  .mde table.tbl-grid .tbl-cell.is-editing{box-shadow: none !important; background: transparent !important;}
+}
