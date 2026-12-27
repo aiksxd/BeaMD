@@ -199,6 +199,22 @@
 .blk-h4 .blk-text{font-size: 1.04em;}
 .blk-h5 .blk-text{font-size: .96em;}
 .blk-h6 .blk-text{font-size: .9em; color: var(--mde-txt-secondary);}
+/* Vertical rhythm: paragraphs breathe, list items stay grouped, headings separate from
+   preceding text but sit close to what follows. em follows the host body font size. */
+.mde-body > .blk.blk-paragraph{margin: .5em 0;}
+.mde-body > .blk.blk-list,
+.mde-body > .blk.blk-task{margin: .13em 0;}
+.mde-body > .blk.blk-heading.blk-h1{margin: 1.15em 0 .45em; line-height: 1.32;}
+.mde-body > .blk.blk-heading.blk-h2{margin: 1.15em 0 .4em; line-height: 1.36;}
+.mde-body > .blk.blk-heading.blk-h3{margin: 1em 0 .32em; line-height: 1.4;}
+.mde-body > .blk.blk-heading.blk-h4{margin: .9em 0 .26em;}
+.mde-body > .blk.blk-heading.blk-h5,
+.mde-body > .blk.blk-heading.blk-h6{margin: .8em 0 .2em;}
+/* Consecutive headings tighten slightly while keeping hierarchy. */
+.mde-body > .blk.blk-heading.blk-h1 + .blk.blk-heading{margin-top: 1em;}
+.mde-body > .blk.blk-heading.blk-h2 + .blk.blk-heading{margin-top: .78em;}
+.mde-body > .blk.blk-heading.blk-h3 + .blk.blk-heading{margin-top: .6em;}
+.mde-body > .blk:first-child{margin-top: 0 !important;}
 .blk-mk{
   color: var(--mde-txt-muted); font-weight: 500;
   font-size: .86em; font-family: var(--mde-mono); opacity: .78;
@@ -918,6 +934,10 @@ table.tbl-grid th.mde-align-right[data-r], table.tbl-grid td.mde-align-right[dat
   }
   .mde .blk-code-wrap{
     background: #f6f7f9 !important; border: 1px solid #cbd5e1 !important; border-radius: 6px !important;
+    break-inside: avoid; page-break-inside: avoid;
+  }
+  .mde .blk.blk-heading{
+    break-after: avoid; page-break-after: avoid;
     break-inside: avoid; page-break-inside: avoid;
   }
   .mde .blk-code-head{
