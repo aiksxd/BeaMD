@@ -37,7 +37,7 @@ BeaMD `0.2.0` supports:
 - 📊 **Spreadsheet-like tables**: row/column selection, insert/delete rows and columns, alignment, transpose, TSV paste, in-cell newlines, drag-to-select cells inside a table, and whole-card selection when dragged from body text.
 - 🧮 **KaTeX formula workbench**: block `$$…$$` and inline `$…$` two-state editing, editable `$` / `$$` fences with automatic downgrade, templates/symbols/matrix builder, `\` command completion, `\tag` / `\label` / `\eqref` numbering, copy-TeX button, bidirectional source ↔ preview caret sync (including first click on a multiline preview).
 - 💻 **Editable fenced code with highlight.js**: edit the full ```` ```lang ```` fence in place, change language by typing for live re-highlighting, delete backticks to downgrade to inline code or plain text, auto-sizing textarea, Tab indentation and copy button. Inject highlight.js via `renderers.hljs`; token colors follow a host `data-theme="dark"` ancestor.
-- 🎯 **Careful caret & selection model**: boundary carets beside widgets, `Shift` block selection and two-step delete, `Shift+↑/↓` cross-block selection with a continuous highlight band, Markdown markers revealed in selected blocks, character-level drag selection with cross-line extension, and visual-line `↑/↓` navigation.
+- 🎯 **Careful caret & selection model**: two-stage `Ctrl/⌘+A` (current block, then whole document), boundary carets beside widgets, `Shift` block selection and two-step delete, `Shift+↑/↓` cross-block selection with a continuous highlight band, Markdown markers revealed in selected blocks, character-level drag selection with cross-line extension, and visual-line `↑/↓` navigation.
 - ↩️ **Global undo / redo**: debounced coalescing (~500 ms) for continuous typing, independent structural steps, configurable history size, `Ctrl/⌘+Z`, `Ctrl/⌘+Shift+Z` and `Ctrl+Y`.
 - 📝 **Round-trip fidelity**: parse → serialize is byte-for-byte for untouched content; unchanged blocks keep their original source slice, dirty blocks are rebuilt deterministically.
 - 🎨 **Renderer injection & host theming**: KaTeX and highlight.js (plus future Excalidraw / mermaid renderers) are injected by the host via `renderers`; CSS variables inherit host tokens (`--surface`, `--txt`, `--brand`, …) with standalone fallbacks.
@@ -142,12 +142,14 @@ src/
 
 ## Keyboard & editing conventions
 
-- **Text blocks**: `Enter` creates a plain paragraph without inheriting the previous style; `Ctrl/⌘+Enter` keeps the heading/list/task/quote style; `Backspace` merges or downgrades an empty block.
+- **Text blocks**: `Enter` creates a plain paragraph without inheriting the previous style; `Ctrl/⌘+Enter` keeps the heading/list/task/quote style; `Shift+Enter` inserts a soft line break; `Backspace` merges or downgrades an empty block; `Delete` at a paragraph end merges the next paragraph.
 - **Styled blocks**: when active, `## `, `- `, `1. `, `- [ ] ` and `> ` are editable markers at the start of the line — edit the marker to change type, level or check state.
 - **Widgets** (table, formula, code, Excalidraw, HTML, rule): click beside the container to place a boundary caret; `Shift+←/→` selects the whole block; `Backspace` selects it first and deletes on the second press; `Shift+↑/↓` extends the cross-block selection.
+- **Select-all & cross-block selection**: the first `Ctrl/⌘+A` selects the current block (text blocks stay editable with their markers), and a second press selects the whole document; `Escape` cancels. In a cross-block selection, text blocks expose editable Markdown markers (e.g. `## Heading`, `- [x] Task`) while widgets such as formula blocks highlight as a whole; copy / cut emit Markdown, and paste, typing, IME commits, `Enter` and `Backspace` all replace the selection.
+- **Navigation & structure**: `Home/End` move to the visual line start/end (skipping leading markers on styled blocks); `Ctrl/⌘+Home/End` jump to the document start/end, and with `Shift` extend across blocks while preserving unselected edge text; `↑/↓` move across visual lines and blocks, `←/→` cross block boundaries; `Ctrl/⌘+←/→` move by word; `Alt+↑/↓` move the current block; `Tab` / `Shift+Tab` indent list/task blocks, indent or outdent selected code lines, and insert two spaces in a plain paragraph.
 - **Block formulas**: click the preview to open the workbench; clicking either the source or the rendered formula maps the caret across; the top and bottom `$$` inputs stay in sync, and deleting one `$` downgrades to inline math in edit state.
 - **Inline math / code**: rendered atom in read state; click to edit the full source including `$` or backticks — preview on the left, source input on the right, never select-all on entry.
-- **Undo / redo**: continuous typing coalesces into one step after ~500 ms; structural changes get their own step.
+- **Undo / redo**: `Ctrl/⌘+Z` undoes; `Ctrl/⌘+Shift+Z` or `Ctrl+Y` redoes; continuous typing coalesces into one step after ~500 ms, and structural changes get their own step.
 
 ## Development
 

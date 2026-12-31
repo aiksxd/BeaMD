@@ -220,7 +220,7 @@
   font-size: .86em; font-family: var(--mde-mono); opacity: .78;
   white-space: pre; user-select: text; cursor: text;
 }
-.blk-li{display: flex; align-items: flex-start; gap: 8px;}
+.blk-li{display: flex; align-items: flex-start; gap: 8px; margin-left: var(--mde-list-indent, 0px);}
 .blk-li > .blk-text{flex: 1 1 auto; min-width: 0;}
 .blk-bullet, .blk-olnum{
   flex: 0 0 auto; color: var(--mde-txt-muted); user-select: none; line-height: 1.8;

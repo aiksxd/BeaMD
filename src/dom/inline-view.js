@@ -337,8 +337,8 @@ export function isCaretAtEnd(el){
   const r = sel.getRangeAt(0);
   if (!r.collapsed || !el.contains(r.endContainer)) return false;
   const post = document.createRange();
-  post.setStart(r.endContainer, r.endOffset);
   post.selectNodeContents(el);
+  post.setStart(r.endContainer, r.endOffset);
   return serializeFragment(post.cloneContents()).trim().length === 0;
 }
 
@@ -351,8 +351,8 @@ export function splitAtCaret(el){
   pre.selectNodeContents(el);
   pre.setEnd(r.startContainer, r.startOffset);
   const post = document.createRange();
-  post.setStart(r.endContainer, r.endOffset);
   post.selectNodeContents(el);
+  post.setStart(r.endContainer, r.endOffset);
   return { before: serializeFragment(pre.cloneContents()), after: serializeFragment(post.cloneContents()) };
 }
 

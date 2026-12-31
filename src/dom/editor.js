@@ -6,7 +6,7 @@
 
 import { mkBlock, cloneDoc, TEXT_BLOCK_TYPES, nextId } from '../core/model.js';
 import { parseDoc, reparseBlock } from '../core/block-parser.js';
-import { serializeDoc } from '../core/serializer.js';
+import { serializeDoc, serializeBlockContent } from '../core/serializer.js';
 import { parseInline, serializeInline } from '../core/inline-parser.js';
 import { createHistory, COALESCE_KINDS } from '../core/history.js';
 import * as tx from '../core/transaction.js';
@@ -81,6 +81,7 @@ export function createEditor(hostEl, options){
     edge: null,
   };
   let edgeCaretEl = null;
+  let lastContextBlockId = null;
 
   const root = makeDiv('mde');
   root.dataset.domToken = domToken;
@@ -215,6 +216,7 @@ export function createEditor(hostEl, options){
     const prev = state.edge && getBlockEl(state.edge.blockId);
     if (prev) prev.classList.remove('is-block-selected');
     const selected = !!(opts && opts.selected);
+    lastContextBlockId = blockId;
     state.edge = { blockId, side: side === 'before' ? 'before' : 'after', selected };
     const el = ensureEdgeCaretEl();
     el.textContent = '';
@@ -315,6 +317,29 @@ export function createEditor(hostEl, options){
     const edge = state.edge;
     const key = e.key;
     if (e.isComposing || e.keyCode === 229){ e.preventDefault(); return; }
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && (key === 'Home' || key === 'End')){
+      e.preventDefault();
+      if (e.shiftKey){
+        const blocks = doc.blocks;
+        if (blocks.length){
+          const toEnd = key === 'End';
+          const target = toEnd ? blocks[blocks.length - 1] : blocks[0];
+          const ep = docEdgeEndpoint(target, toEnd);
+          if (ep){
+            keyboardSel = {
+              anchor: { kind: 'boundary', blockId: edge.blockId, side: edge.side },
+              focus: ep,
+              focusBlockId: target.id,
+            };
+            applyKeyboardSelection();
+          }
+        }
+      } else {
+        keyboardSel = null;
+        moveToDocEdge(key === 'End');
+      }
+      return;
+    }
     if (e.ctrlKey || e.metaKey || e.altKey) return; // Leave undo/redo to the global handler.
     const shift = e.shiftKey;
     if (shift && (key === 'ArrowLeft' || key === 'ArrowRight')){
@@ -751,6 +776,7 @@ export function createEditor(hostEl, options){
     flushHistory: () => flushPendingType(),
     undo: () => undo(),
     redo: () => redo(),
+    handleSelectAll: (ev) => handleSelectAllShortcut(ev),
   };
 
   function buildRawBlockView(b){
@@ -805,6 +831,7 @@ export function createEditor(hostEl, options){
   }
 
   function renderAll(){
+    setProgramBodyEditable(false);
     blockElCache.clear();
     invalidateMathIndex();
     const frag = document.createDocumentFragment();
@@ -986,6 +1013,7 @@ export function createEditor(hostEl, options){
 
   function blurActive(silent){
     keyboardSel = null;
+    setProgramBodyEditable(false);
     if (!state.activeId) return;
     const b = commitActiveDom();
     state.activeId = null;
@@ -1000,6 +1028,7 @@ export function createEditor(hostEl, options){
 
   function activateBlock(id, caret){
     if (state.mode !== 'edit') return false;
+    setProgramBodyEditable(false);
     const b = tx.findBlock(doc, id);
     if (!b || !TEXT_BLOCK_TYPES.has(b.type)) return false;
     if (state.edge) clearEdgeCaret();
@@ -1010,6 +1039,7 @@ export function createEditor(hostEl, options){
     closeSlash();
     blurActive(true);
     state.activeId = id;
+    lastContextBlockId = id;
     const nw = replaceBlockDom(b);
     if (!nw) return false;
     const textEl = nw.querySelector('.blk-text');
@@ -1029,6 +1059,20 @@ export function createEditor(hostEl, options){
   let mouseDrag = null;
   let dragSel = null;
   let selBandEl = null;
+  // Temporary editing host for body-focused program selections so IME/insertText beforeinput fires.
+  let programBodyEditable = false;
+
+  function setProgramBodyEditable(on){
+    const want = !!on && state.mode === 'edit';
+    if (programBodyEditable === want) return;
+    programBodyEditable = want;
+    if (want){
+      bodyEl.setAttribute('contenteditable', 'true');
+      bodyEl.querySelectorAll('.blk-text').forEach(el => { el.setAttribute('contenteditable', 'false'); });
+    } else {
+      bodyEl.removeAttribute('contenteditable');
+    }
+  }
 
   function setSelectedEditChrome(el, on){
     if (!el) return;
@@ -1076,6 +1120,7 @@ export function createEditor(hostEl, options){
 
   function clearSelectedEdit(){
     hideSelBand();
+    setProgramBodyEditable(false);
     if (!selectedEditIds.size) return;
     for (const id of selectedEditIds){
       const el = getBlockEl(id);
@@ -1128,7 +1173,11 @@ export function createEditor(hostEl, options){
     const anchorIdx = tx.blockIndex(doc, keyboardSel.anchor.blockId);
     let focusPoint = anchorPoint;
     let focusBlock = null;
-    if (keyboardSel.focusBlockId){
+    if (keyboardSel.focus){
+      focusBlock = tx.findBlock(doc, keyboardSel.focus.blockId);
+      const fp = endpointToDomPoint(keyboardSel.focus);
+      if (fp) focusPoint = fp;
+    } else if (keyboardSel.focusBlockId){
       focusBlock = tx.findBlock(doc, keyboardSel.focusBlockId);
       if (focusBlock){
         const ep = focusEndpointForSelection(anchorIdx, focusBlock);
@@ -1150,7 +1199,7 @@ export function createEditor(hostEl, options){
       }
     } catch (e){ return false; }
     syncSelectedBlocks();
-    if (focusBlock){
+    if (focusBlock && !keyboardSel.selectAll){
       const fel = getBlockEl(focusBlock.id);
       if (fel && typeof fel.scrollIntoView === 'function'){
         try { fel.scrollIntoView({ block: 'nearest' }); } catch (e){}
@@ -1180,11 +1229,13 @@ export function createEditor(hostEl, options){
     }
     if (nextIdx === null){
       keyboardSel.focusBlockId = null;
+      delete keyboardSel.focus;
       applyKeyboardSelection();
       return true;
     }
     if (nextIdx < 0 || nextIdx >= len) return false;
     keyboardSel.focusBlockId = doc.blocks[nextIdx].id;
+    delete keyboardSel.focus;
     return applyKeyboardSelection();
   }
 
@@ -1205,6 +1256,691 @@ export function createEditor(hostEl, options){
   function clearKeyboardSel(){
     if (!keyboardSel) return;
     keyboardSel = null;
+  }
+
+  /* ---------------- Select-all, programmatic selection editing, doc-edge keys ---------------- */
+
+  function contextBlockForShortcut(){
+    const ae = document.activeElement;
+    if (ae && ae.closest && bodyEl.contains(ae)){
+      const blk = ae.closest('.blk');
+      if (blk && blk.dataset.id){
+        const b = tx.findBlock(doc, blk.dataset.id);
+        if (b) return b;
+      }
+    }
+    if (state.edge){
+      const b = tx.findBlock(doc, state.edge.blockId);
+      if (b) return b;
+    }
+    const sel = window.getSelection();
+    if (sel && sel.anchorNode){
+      const node = sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement;
+      const blk = node && node.closest && node.closest('.blk');
+      if (blk && bodyEl.contains(blk) && blk.dataset.id){
+        const b = tx.findBlock(doc, blk.dataset.id);
+        if (b) return b;
+      }
+    }
+    if (state.activeId){
+      const b = tx.findBlock(doc, state.activeId);
+      if (b) return b;
+    }
+    if (lastContextBlockId){
+      const b = tx.findBlock(doc, lastContextBlockId);
+      if (b) return b;
+    }
+    return null;
+  }
+
+  function selectionEndpoints(){
+    if (keyboardSel){
+      return { anchor: keyboardSel.anchor, focus: keyboardSel.focus || null, focusBlockId: keyboardSel.focusBlockId || null };
+    }
+    if (dragSel){
+      return { anchor: dragSel.anchor, focus: dragSel.focus || null, focusBlockId: null };
+    }
+    return null;
+  }
+
+  function selectionSpan(){
+    const ep = selectionEndpoints();
+    if (!ep || !ep.anchor) return null;
+    const a = tx.blockIndex(doc, ep.anchor.blockId);
+    if (a < 0) return null;
+    const focusBlockId = ep.focus ? ep.focus.blockId : ep.focusBlockId;
+    const f = focusBlockId ? tx.blockIndex(doc, focusBlockId) : a;
+    const fIdx = f >= 0 ? f : a;
+    return { start: Math.min(a, fIdx), end: Math.max(a, fIdx) };
+  }
+
+  function isSingleTextStage1Selection(){
+    if (!keyboardSel || !keyboardSel.selectAll || keyboardSel.selectAll.stage !== 1) return false;
+    const span = selectionSpan();
+    if (!span || span.start !== span.end) return false;
+    const b = doc.blocks[span.start];
+    return !!(b && TEXT_BLOCK_TYPES.has(b.type));
+  }
+
+  function caretVisibleOffsetIn(textEl){
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount) return null;
+    const r = sel.getRangeAt(0);
+    if (!textEl.contains(r.startContainer)) return null;
+    try { return visibleOffsetAt(textEl, r.startContainer, r.startOffset); } catch (e){ return null; }
+  }
+
+  function focusBlockForProgramSelection(b){
+    if (b && TEXT_BLOCK_TYPES.has(b.type)){
+      if (state.activeId !== b.id){
+        if (state.edge) clearEdgeCaret();
+        activateBlock(b.id, null);
+      } else {
+        const ae = document.activeElement;
+        const curText = getBlockEl(b.id) && getBlockEl(b.id).querySelector('.blk-text');
+        if (ae && ae !== curText && ae !== bodyEl && ae.blur){ try { ae.blur(); } catch (e){} }
+        if (state.edge) clearEdgeCaret();
+      }
+      const textEl = getBlockEl(b.id) && getBlockEl(b.id).querySelector('.blk-text');
+      if (textEl) textEl.focus({ preventScroll: true });
+      return;
+    }
+    if (state.edge) clearEdgeCaret();
+    if (state.activeId) blurActive(true);
+    const ae = document.activeElement;
+    if (ae && ae !== bodyEl && bodyEl.contains(ae) && ae.blur){ try { ae.blur(); } catch (e){} }
+    closeSlash();
+    setProgramBodyEditable(true);
+    try { bodyEl.focus({ preventScroll: true }); } catch (e){}
+  }
+
+  function selectWholeBlock(b){
+    if (!b) return false;
+    if (state.mode !== 'edit') return false;
+    lastContextBlockId = b.id;
+    if (TEXT_BLOCK_TYPES.has(b.type)){
+      // Keep the text selection inside the contenteditable host so native typing/IME replaces it directly.
+      focusBlockForProgramSelection(b);
+      const textEl = getBlockEl(b.id) && getBlockEl(b.id).querySelector('.blk-text');
+      if (!textEl) return false;
+      const len = visibleLength(textEl);
+      keyboardSel = {
+        anchor: { kind: 'text', blockId: b.id, offset: 0 },
+        focus: { kind: 'text', blockId: b.id, offset: len },
+        focusBlockId: b.id,
+        selectAll: { stage: 1, blockId: b.id },
+      };
+      return applyKeyboardSelection();
+    }
+    // Blurring commits code/table/math edits; the block stays selected in rendered chrome.
+    if (state.activeId) blurActive(true);
+    focusBlockForProgramSelection(null);
+    const blkEl = getBlockEl(b.id);
+    if (!blkEl) return false;
+    keyboardSel = {
+      anchor: { kind: 'boundary', blockId: b.id, side: 'before' },
+      focus: { kind: 'boundary', blockId: b.id, side: 'after' },
+      focusBlockId: b.id,
+      selectAll: { stage: 1, blockId: b.id },
+    };
+    return applyKeyboardSelection();
+  }
+
+  function docEdgeEndpoint(block, atEnd){
+    const toEnd = typeof atEnd === 'string' ? atEnd === 'after' : !!atEnd;
+    const side = toEnd ? 'after' : 'before';
+    if (TEXT_BLOCK_TYPES.has(block.type)){
+      const textEl = getBlockEl(block.id) && getBlockEl(block.id).querySelector('.blk-text');
+      if (textEl){
+        return { kind: 'text', blockId: block.id, offset: toEnd ? visibleLength(textEl) : 0 };
+      }
+    }
+    return { kind: 'boundary', blockId: block.id, side };
+  }
+
+  function selectWholeDoc(){
+    if (state.mode !== 'edit' || !doc.blocks.length) return false;
+    const first = doc.blocks[0];
+    const last = doc.blocks[doc.blocks.length - 1];
+    if (state.edge) clearEdgeCaret();
+    // Commit and deactivate the active text block before leaf focus moves to bodyEl;
+    // otherwise its deferred focusout handler would call blurActive() and clear the document selection.
+    if (state.activeId) blurActive(true);
+    const ae = document.activeElement;
+    if (ae && ae !== bodyEl && bodyEl.contains(ae) && ae.blur){ try { ae.blur(); } catch (e){} }
+    closeSlash();
+    setProgramBodyEditable(true);
+    try { bodyEl.focus({ preventScroll: true }); } catch (e){}
+    keyboardSel = {
+      anchor: docEdgeEndpoint(first, 'before'),
+      focus: docEdgeEndpoint(last, 'after'),
+      focusBlockId: last.id,
+      selectAll: { stage: 2 },
+    };
+    return applyKeyboardSelection();
+  }
+
+  function handleSelectAllShortcut(e){
+    if (state.destroyed || state.mode !== 'edit') return false;
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return false;
+    if ((e.key || '').toLowerCase() !== 'a') return false;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!doc.blocks.length) return true;
+    if (keyboardSel && keyboardSel.selectAll){
+      if (keyboardSel.selectAll.stage === 1){ selectWholeDoc(); return true; }
+      selectWholeDoc();
+      return true;
+    }
+    const edgeSelected = !!(state.edge && state.edge.selected);
+    const target = contextBlockForShortcut();
+    if (edgeSelected){ selectWholeDoc(); return true; }
+    if (target){ selectWholeBlock(target); return true; }
+    return selectWholeDoc();
+  }
+
+  function serializeSelectionMarkdown(span){
+    if (!span) return '';
+    if (span.start === 0 && span.end === doc.blocks.length - 1){
+      return serializeDoc(doc).replace(/\n$/, '');
+    }
+    const parts = [];
+    for (let i = span.start; i <= span.end; i++) parts.push(serializeBlockContent(doc.blocks[i]));
+    return parts.join('\n\n');
+  }
+
+  function focusAfterProgramEdit(insertAt, insertedBlocks){
+    if (insertedBlocks && insertedBlocks.length){
+      let lastText = null;
+      for (const nb of insertedBlocks){ if (nb && TEXT_BLOCK_TYPES.has(nb.type)) lastText = nb; }
+      if (lastText){ activateBlock(lastText.id, null); return; }
+    }
+    const blocks = doc.blocks;
+    if (!blocks.length) return;
+    const idx = Math.max(0, Math.min(insertAt, blocks.length - 1));
+    const next = blocks[idx];
+    if (next && TEXT_BLOCK_TYPES.has(next.type)){ activateBlock(next.id, 0); return; }
+    if (next){ setEdgeCaret(next.id, 'before'); return; }
+    const prev = idx > 0 ? blocks[idx - 1] : null;
+    if (prev && TEXT_BLOCK_TYPES.has(prev.type)){ activateBlock(prev.id, null); return; }
+    if (prev) setEdgeCaret(prev.id, 'after');
+    else { try { bodyEl.focus({ preventScroll: true }); } catch (e){} }
+  }
+
+  function replaceProgramSelectionBlocks(newBlocks){
+    const span = selectionSpan();
+    if (!span) return false;
+    flushPendingType();
+    closeSlash();
+    if (state.edge) clearEdgeCaret();
+    const insertAt = span.start;
+    for (let i = span.end; i >= span.start; i--) tx.removeBlockAt(doc, i);
+    let inserted = Array.isArray(newBlocks) ? newBlocks.filter(Boolean) : [];
+    if (inserted.length){
+      inserted.forEach((nb, k) => tx.insertBlock(doc, insertAt + k, nb));
+    } else if (!doc.blocks.length){
+      const nb = mkBlock('paragraph', { md: '', inlines: [] });
+      tx.insertBlock(doc, 0, nb);
+      inserted = [nb];
+    }
+    state.activeId = null;
+    keyboardSel = null;
+    dragSel = null;
+    mouseDrag = null;
+    renderAll();
+    pushHistoryNow('structure');
+    emit('user');
+    refreshOutline();
+    focusAfterProgramEdit(insertAt, inserted);
+    return true;
+  }
+
+  function setTextBlockContent(b, text){
+    const raw = text == null ? '' : String(text);
+    const md = raw ? serializeInline([{ type: 'text', text: raw }]) : '';
+    return setTextBlockMarkdown(b, md, md ? 'end' : 'start');
+  }
+
+  /** Replace a text block's Markdown payload in place, preserving its block type and metadata. */
+  function setTextBlockMarkdown(b, md, caret){
+    const nextMd = md == null ? '' : String(md);
+    flushPendingType();
+    closeSlash();
+    if (state.edge) clearEdgeCaret();
+    const changed = (b.md || '') !== nextMd || !!b.dirty;
+    tx.updateBlock(doc, b.id, { md: nextMd });
+    state.activeId = b.id;
+    lastContextBlockId = b.id;
+    keyboardSel = null;
+    dragSel = null;
+    mouseDrag = null;
+    rerenderActive(b, caret === undefined ? (nextMd ? 'end' : 'start') : caret);
+    if (changed){
+      pushHistoryNow('structure');
+      emit('user');
+      refreshOutline();
+    }
+    return true;
+  }
+
+  function blockVisibleLen(b){
+    if (!b) return 0;
+    if (!TEXT_BLOCK_TYPES.has(b.type)) return 1;
+    const el = getBlockEl(b.id);
+    const textEl = el && el.querySelector('.blk-text');
+    return textEl ? visibleLength(textEl) : visibleLengthFromMd(b.md || '');
+  }
+
+  function inlineNodeVisibleLen(n){
+    if (!n) return 0;
+    if (n.type === 'text') return (n.text || '').length;
+    if (n.type === 'math-inline' || n.type === 'code-inline' || n.type === 'eqref') return 1;
+    if (n.type === 'image') return (n.alt || 'image').length;
+    if (n.type === 'html-inline') return (n.raw || '').length;
+    if (n.type === 'br') return 0;
+    if (Array.isArray(n.children)) return n.children.reduce((sum, c) => sum + inlineNodeVisibleLen(c), 0);
+    return (n.raw || '').length;
+  }
+
+  function inlineNodesVisibleLength(nodes){
+    return (nodes || []).reduce((sum, n) => sum + inlineNodeVisibleLen(n), 0);
+  }
+
+  function sliceInlineNodes(nodes, from, to){
+    const out = [];
+    let pos = 0;
+    for (const n of nodes || []){
+      const len = inlineNodeVisibleLen(n);
+      if (len === 0){
+        if (pos >= from && pos <= to) out.push(n);
+        continue;
+      }
+      const s = Math.max(from, pos);
+      const e = Math.min(to, pos + len);
+      if (e > s){
+        const rs = s - pos;
+        const re = e - pos;
+        if (rs === 0 && re === len){
+          out.push(n);
+        } else if (n.type === 'text'){
+          out.push({ type: 'text', text: String(n.text || '').slice(rs, re) });
+        } else if (Array.isArray(n.children)){
+          const children = sliceInlineNodes(n.children, rs, re);
+          if (children.length){
+            const copy = { ...n, children };
+            delete copy.raw;
+            out.push(copy);
+          }
+        } else {
+          out.push(n);
+        }
+      }
+      pos += len;
+      if (pos >= to) break;
+    }
+    return out;
+  }
+
+  /** Serialize a visible-character slice of a text block's inline Markdown. */
+  function sliceInlineMarkdown(md, from, to){
+    const nodes = parseInline(md == null ? '' : String(md));
+    const total = inlineNodesVisibleLength(nodes);
+    const a = Math.max(0, Math.min(from | 0, total));
+    const b = Math.max(a, Math.min(to | 0, total));
+    if (a === 0 && b === total) return serializeInline(nodes);
+    if (a >= b) return '';
+    return serializeInline(sliceInlineNodes(nodes, a, b));
+  }
+
+  function endpointBlockPosition(ep, idx){
+    const b = doc.blocks[idx];
+    if (!b) return 0;
+    const len = blockVisibleLen(b);
+    if (ep.kind === 'text' && TEXT_BLOCK_TYPES.has(b.type)){
+      return Math.max(0, Math.min(ep.offset | 0, len));
+    }
+    if (ep.kind === 'boundary') return ep.side === 'after' ? len : 0;
+    return ep.kind === 'text' ? len : 0;
+  }
+
+  /** Ordered range across blocks with visible offsets on text boundary blocks. */
+  function resolvedProgramRange(){
+    const ep = selectionEndpoints();
+    if (!ep || !ep.anchor) return null;
+    const aIdx = tx.blockIndex(doc, ep.anchor.blockId);
+    if (aIdx < 0) return null;
+    let focusEp = ep.focus || null;
+    if (!focusEp && ep.focusBlockId){
+      const fb = tx.findBlock(doc, ep.focusBlockId);
+      if (fb) focusEp = focusEndpointForSelection(aIdx, fb);
+    }
+    if (!focusEp) focusEp = ep.anchor;
+    const fIdx = tx.blockIndex(doc, focusEp.blockId);
+    if (fIdx < 0) return null;
+    const aOff = endpointBlockPosition(ep.anchor, aIdx);
+    const fOff = endpointBlockPosition(focusEp, fIdx);
+    let startIdx, endIdx, startOff, endOff;
+    if (aIdx < fIdx || (aIdx === fIdx && aOff <= fOff)){
+      startIdx = aIdx; startOff = aOff; endIdx = fIdx; endOff = fOff;
+    } else {
+      startIdx = fIdx; startOff = fOff; endIdx = aIdx; endOff = aOff;
+    }
+    return { startIdx, endIdx, startOff, endOff };
+  }
+
+  function programRangeHasPartialEdge(rng){
+    if (!rng) return false;
+    const startB = doc.blocks[rng.startIdx];
+    const endB = doc.blocks[rng.endIdx];
+    if (startB && TEXT_BLOCK_TYPES.has(startB.type) && rng.startOff > 0) return true;
+    if (endB && TEXT_BLOCK_TYPES.has(endB.type) && rng.endOff < blockVisibleLen(endB)) return true;
+    return false;
+  }
+
+  /**
+   * Mutate the current programmatic range while preserving unselected prefix/suffix text
+   * on boundary blocks. kind: 'delete' | 'text' | 'md' | 'paragraph'.
+   */
+  function mutateProgramSelection(kind, payloadText){
+    const rng = resolvedProgramRange();
+    if (!rng) return replaceProgramSelectionBlocks([]);
+    const { startIdx, endIdx, startOff, endOff } = rng;
+    flushPendingType();
+    closeSlash();
+    if (state.edge) clearEdgeCaret();
+
+    const startB = doc.blocks[startIdx];
+    const endB = doc.blocks[endIdx];
+    if (!startB || !endB) return false;
+    const startText = TEXT_BLOCK_TYPES.has(startB.type);
+    const endText = TEXT_BLOCK_TYPES.has(endB.type);
+    const startLen = blockVisibleLen(startB);
+    const endLen = blockVisibleLen(endB);
+    const sOff = Math.max(0, Math.min(startOff, startLen));
+    const eOff = Math.max(0, Math.min(endOff, endLen));
+
+    let payloadMd = '';
+    let payloadVis = 0;
+    if (kind === 'text'){
+      const raw = payloadText == null ? '' : String(payloadText);
+      payloadMd = raw ? serializeInline([{ type: 'text', text: raw }]) : '';
+      payloadVis = raw.length;
+    } else if (kind === 'md'){
+      payloadMd = payloadText == null ? '' : String(payloadText);
+      payloadVis = visibleLengthFromMd(payloadMd);
+    }
+
+    if (startIdx === endIdx && startText){
+      const prefix = sOff > 0 ? sliceInlineMarkdown(startB.md || '', 0, sOff) : '';
+      const suffix = eOff < startLen ? sliceInlineMarkdown(startB.md || '', eOff, startLen) : '';
+      const nextMd = prefix + payloadMd + suffix;
+      return setTextBlockMarkdown(startB, nextMd, sOff + payloadVis);
+    }
+
+    const prefixMd = startText && sOff > 0 ? sliceInlineMarkdown(startB.md || '', 0, sOff) : '';
+    const suffixMd = endText && eOff < endLen ? sliceInlineMarkdown(endB.md || '', eOff, endLen) : '';
+    const hasPrefix = startText && sOff > 0;
+    const hasSuffix = endText && eOff < endLen;
+
+    if (kind === 'paragraph'){
+      const newBlocks = [];
+      let caretId = null;
+      if (hasPrefix){
+        tx.updateBlock(doc, startB.id, { md: prefixMd });
+        newBlocks.push(startB);
+      } else {
+        const emptyFirst = mkBlock('paragraph', { md: '', inlines: [] });
+        newBlocks.push(emptyFirst);
+      }
+      const firstIsSurvivingPrefix = hasPrefix;
+      if (hasSuffix){
+        const nb = mkBlock('paragraph', { md: suffixMd, inlines: parseInline(suffixMd) });
+        newBlocks.push(nb);
+        if (!hasPrefix || firstIsSurvivingPrefix) caretId = nb.id;
+      } else if (!hasPrefix){
+        caretId = newBlocks[0].id;
+      } else {
+        const nb = mkBlock('paragraph', { md: '', inlines: [] });
+        newBlocks.push(nb);
+        caretId = nb.id;
+      }
+      const insertAt = startIdx;
+      for (let i = endIdx; i >= startIdx; i--) tx.removeBlockAt(doc, i);
+      newBlocks.forEach((nb, k) => { if (nb.id) tx.insertBlock(doc, insertAt + k, nb); });
+      state.activeId = null;
+      keyboardSel = null; dragSel = null; mouseDrag = null;
+      renderAll();
+      pushHistoryNow('structure');
+      emit('user');
+      refreshOutline();
+      if (caretId) activateBlock(caretId, 0);
+      else focusAfterProgramEdit(insertAt, newBlocks);
+      return true;
+    }
+
+    const newBlocks = [];
+    let focusId = null;
+    let focusOff = 0;
+    if (hasPrefix){
+      const nextMd = prefixMd + payloadMd + suffixMd;
+      tx.updateBlock(doc, startB.id, { md: nextMd });
+      startB.dirty = true;
+      newBlocks.push(startB);
+      focusId = startB.id;
+      focusOff = sOff + payloadVis;
+    } else if (hasSuffix){
+      const nextMd = payloadMd + suffixMd;
+      tx.updateBlock(doc, endB.id, { md: nextMd });
+      endB.dirty = true;
+      newBlocks.push(endB);
+      focusId = endB.id;
+      focusOff = payloadVis;
+    } else if (payloadMd !== ''){
+      const nb = mkBlock('paragraph', { md: payloadMd, inlines: parseInline(payloadMd) });
+      newBlocks.push(nb);
+      focusId = nb.id;
+      focusOff = payloadVis;
+    }
+
+    const insertAt = startIdx;
+    for (let i = endIdx; i >= startIdx; i--) tx.removeBlockAt(doc, i);
+    newBlocks.forEach((nb, k) => tx.insertBlock(doc, insertAt + k, nb));
+    if (!doc.blocks.length){
+      const nb = mkBlock('paragraph', { md: '', inlines: [] });
+      tx.insertBlock(doc, 0, nb);
+    }
+    state.activeId = null;
+    keyboardSel = null;
+    dragSel = null;
+    mouseDrag = null;
+    renderAll();
+    pushHistoryNow('structure');
+    emit('user');
+    refreshOutline();
+    if (focusId && tx.findBlock(doc, focusId)){
+      activateBlock(focusId, Math.max(0, focusOff));
+    } else {
+      focusAfterProgramEdit(insertAt, newBlocks);
+    }
+    return true;
+  }
+
+  function deleteProgramSelection(){
+    if (isSingleTextStage1Selection()){
+      const span = selectionSpan();
+      const b = span ? doc.blocks[span.start] : null;
+      if (b) return setTextBlockContent(b, '');
+    }
+    return mutateProgramSelection('delete', '');
+  }
+
+  function replaceProgramSelectionWithText(text){
+    if (isSingleTextStage1Selection()){
+      const span = selectionSpan();
+      const b = span ? doc.blocks[span.start] : null;
+      if (b) return setTextBlockContent(b, text);
+    }
+    const raw = text == null ? '' : String(text);
+    return mutateProgramSelection('text', raw);
+  }
+
+  function replaceProgramSelectionWithParagraph(){
+    return mutateProgramSelection('paragraph', '');
+  }
+
+  function pasteProgramSelection(text){
+    const src = text == null ? '' : String(text);
+    if (!src) return false;
+    const parsed = parseDoc(src);
+    const blocks = parsed && parsed.blocks ? parsed.blocks : [];
+    if (!blocks.length) return replaceProgramSelectionBlocks([]);
+    for (const nb of blocks) nb.dirty = true;
+    if (isSingleTextStage1Selection() && blocks.length === 1 && TEXT_BLOCK_TYPES.has(blocks[0].type)){
+      return setTextBlockContent(doc.blocks[selectionSpan().start], blocks[0].md || '');
+    }
+    const rng = resolvedProgramRange();
+    if (programRangeHasPartialEdge(rng) && blocks.length === 1 && TEXT_BLOCK_TYPES.has(blocks[0].type)){
+      return mutateProgramSelection('md', blocks[0].md || '');
+    }
+    return replaceProgramSelectionBlocks(blocks);
+  }
+
+  function collapseProgramSelection(toStart){
+    const span = selectionSpan();
+    keyboardSel = null;
+    dragSel = null;
+    mouseDrag = null;
+    if (state.edge) clearEdgeCaret();
+    clearSelectedEdit();
+    if (!span) return false;
+    const idx = toStart ? span.start : span.end;
+    const b = doc.blocks[idx];
+    if (!b) return false;
+    if (TEXT_BLOCK_TYPES.has(b.type)) return activateBlock(b.id, toStart ? 0 : null);
+    try { bodyEl.focus({ preventScroll: true }); } catch (e){}
+    return setEdgeCaret(b.id, toStart ? 'before' : 'after');
+  }
+
+  function moveToDocEdge(toEnd){
+    const blocks = doc.blocks;
+    if (!blocks.length) return false;
+    const b = toEnd ? blocks[blocks.length - 1] : blocks[0];
+    if (TEXT_BLOCK_TYPES.has(b.type)) return activateBlock(b.id, toEnd ? null : 0);
+    return setEdgeCaret(b.id, toEnd ? 'after' : 'before');
+  }
+
+  function beginDocEdgeSelection(b, textEl, toEnd){
+    const blocks = doc.blocks;
+    if (!blocks.length) return false;
+    const sel = window.getSelection();
+    const r = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
+    let off = 0;
+    if (r && textEl.contains(r.startContainer)){
+      off = visibleOffsetAt(textEl, r.startContainer, r.startOffset);
+    }
+    const target = toEnd ? blocks[blocks.length - 1] : blocks[0];
+    const ep = docEdgeEndpoint(target, toEnd);
+    if (!ep) return false;
+    keyboardSel = {
+      anchor: { kind: 'text', blockId: b.id, offset: off },
+      focus: ep,
+      focusBlockId: target.id,
+    };
+    return applyKeyboardSelection();
+  }
+
+  function extendProgramSelectionToDocEdge(toEnd){
+    if (!keyboardSel) return false;
+    const blocks = doc.blocks;
+    if (!blocks.length) return false;
+    const target = toEnd ? blocks[blocks.length - 1] : blocks[0];
+    const ep = docEdgeEndpoint(target, toEnd);
+    if (!ep) return false;
+    keyboardSel.focus = ep;
+    keyboardSel.focusBlockId = target.id;
+    delete keyboardSel.selectAll;
+    return applyKeyboardSelection();
+  }
+
+  function handleProgramSelectionKeyDown(e){
+    if (!keyboardSel) return false;
+    const mod = e.ctrlKey || e.metaKey;
+    const alt = e.altKey;
+    if (!mod && !alt && !e.isComposing){
+      if (e.key === 'Backspace' || e.key === 'Delete'){
+        e.preventDefault(); e.stopPropagation();
+        deleteProgramSelection();
+        return true;
+      }
+      if (e.key === 'Enter'){
+        e.preventDefault(); e.stopPropagation();
+        replaceProgramSelectionWithParagraph();
+        return true;
+      }
+      if (e.key === 'Escape'){
+        e.preventDefault(); e.stopPropagation();
+        collapseProgramSelection(true);
+        return true;
+      }
+      // Inside a single text block's select-all range, arrows/Home/End behave like a normal text editor.
+      if (isSingleTextStage1Selection() && (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'Home' || e.key === 'End')){
+        const span = selectionSpan();
+        const b = span ? doc.blocks[span.start] : null;
+        const textEl = b && getBlockEl(b.id) && getBlockEl(b.id).querySelector('.blk-text');
+        if (textEl){
+          const shrinkNative = e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End');
+          if (shrinkNative){
+            keyboardSel = null; dragSel = null; clearSelectedEdit();
+            return false;
+          }
+          if (!e.shiftKey){
+            e.preventDefault(); e.stopPropagation();
+            keyboardSel = null; dragSel = null; clearSelectedEdit();
+            const sideEnd = e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'End';
+            setCaretVisibleOffset(textEl, sideEnd ? visibleLength(textEl) : 0);
+            return true;
+          }
+        }
+      }
+      if (e.key === 'Tab'){
+        e.preventDefault(); e.stopPropagation();
+        if (!e.shiftKey && isSingleTextStage1Selection()) replaceProgramSelectionWithText('  ');
+        return true;
+      }
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight'){
+        e.preventDefault(); e.stopPropagation();
+        if (e.shiftKey) extendKeyboardSelection(e.key === 'ArrowLeft' ? -1 : 1);
+        else collapseProgramSelection(e.key === 'ArrowLeft');
+        return true;
+      }
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown'){
+        e.preventDefault(); e.stopPropagation();
+        if (e.shiftKey) extendKeyboardSelection(e.key === 'ArrowDown' ? 1 : -1);
+        else collapseProgramSelection(e.key === 'ArrowUp');
+        return true;
+      }
+      if (e.key === 'Home' || e.key === 'End'){
+        e.preventDefault(); e.stopPropagation();
+        if (e.shiftKey) extendProgramSelectionToDocEdge(e.key === 'End');
+        else collapseProgramSelection(e.key === 'Home');
+        return true;
+      }
+      if (e.key && e.key.length === 1){
+        e.preventDefault(); e.stopPropagation();
+        replaceProgramSelectionWithText(e.key);
+        return true;
+      }
+    }
+    if (mod && !alt && !e.shiftKey && (e.key === 'Home' || e.key === 'End')){
+      e.preventDefault(); e.stopPropagation();
+      keyboardSel = null;
+      dragSel = null;
+      clearSelectedEdit();
+      if (state.edge) clearEdgeCaret();
+      moveToDocEdge(e.key === 'End');
+      return true;
+    }
+    return false;
   }
 
   /** Mark every block intersecting a multi-block selection with `is-selected-edit`:
@@ -2227,6 +2963,7 @@ export function createEditor(hostEl, options){
     input.addEventListener('select', () => { if (!st.done) renderInlinePreview(); });
     input.addEventListener('mouseup', () => { if (!st.done) renderInlinePreview(); });
     input.addEventListener('keydown', (ev) => {
+      if (handleSelectAllShortcut(ev)) return;
       if (ev.isComposing || ev.keyCode === 229) return;
       if (ev.key === 'Enter'){
         ev.preventDefault();
@@ -2370,6 +3107,7 @@ export function createEditor(hostEl, options){
       sizeInput();
     });
     input.addEventListener('keydown', (ev) => {
+      if (handleSelectAllShortcut(ev)) return;
       if (ev.isComposing || ev.keyCode === 229) return;
       if (ev.key === 'Enter'){
         ev.preventDefault();
@@ -2543,6 +3281,26 @@ export function createEditor(hostEl, options){
     emit('user');
   }
 
+  /** Delete at the caret when it sits at the end of a text block: merge the next text block, never across containers. */
+  function handleDeleteForward(b, textEl){
+    const idx = tx.blockIndex(doc, b.id);
+    const next = idx >= 0 && idx + 1 < doc.blocks.length ? doc.blocks[idx + 1] : null;
+    if (!next || !TEXT_BLOCK_TYPES.has(next.type)) return;
+    const caretOff = visibleLength(textEl);
+    const curMd = serializeInlineDOM(textEl);
+    b.md = curMd;
+    b.inlines = parseInline(curMd);
+    b.dirty = true;
+    const merged = tx.mergeWithPrevious(doc, next.id);
+    if (!merged) return;
+    state.activeId = merged.id;
+    renderAll();
+    focusBlockEl(merged.id, caretOff);
+    pushHistoryNow('structure');
+    emit('user');
+    refreshOutline();
+  }
+
   /* ---------------- Event delegation ---------------- */
 
   /** Insert and focus an empty paragraph after the given block (index=-1 inserts at the document start). */
@@ -2618,6 +3376,7 @@ export function createEditor(hostEl, options){
     keyboardSel = null;
     dragSel = null;
     mouseDrag = null;
+    setProgramBodyEditable(false);
     const target = e.target;
     // Child modules (table cells, etc.) may redraw DOM during mousedown, detaching e.target;
     // composedPath is fixed at dispatch time and still identifies the original block/region.
@@ -2651,6 +3410,7 @@ export function createEditor(hostEl, options){
     }
     if (state.mode !== 'edit') return;
     const id = blkEl.dataset.id;
+    lastContextBlockId = id;
     const b = tx.findBlock(doc, id);
     if (!b) return;
     if (!TEXT_BLOCK_TYPES.has(b.type)){
@@ -2747,6 +3507,31 @@ export function createEditor(hostEl, options){
     }
   }
 
+  /** Capture IME commits / insertText for body-focused program selections before the browser mutates block DOM. */
+  function onBodyBeforeInput(e){
+    if (state.mode !== 'edit' || state.destroyed || !keyboardSel) return;
+    const t = e.target;
+    if (!t || (t !== bodyEl && !bodyEl.contains(t))) return;
+    if (t.classList && t.classList.contains('blk-text')) return;
+    const type = e.inputType || '';
+    if (type === 'insertText' || type === 'insertFromComposition'){
+      if (typeof e.data === 'string' && e.data.length){
+        e.preventDefault();
+        replaceProgramSelectionWithText(e.data);
+      }
+      return;
+    }
+    if (type === 'insertParagraph' || type === 'insertLineBreak'){
+      e.preventDefault();
+      replaceProgramSelectionWithParagraph();
+      return;
+    }
+    if (type === 'deleteContentBackward' || type === 'deleteContentForward' || type === 'deleteByCut'){
+      e.preventDefault();
+      deleteProgramSelection();
+    }
+  }
+
   function onBodyCompositionStart(){
     state.composing = true;
   }
@@ -2754,6 +3539,12 @@ export function createEditor(hostEl, options){
   function onBodyCompositionEnd(e){
     state.composing = false;
     const t = e.target;
+    if (keyboardSel && t === bodyEl && programBodyEditable){
+      if (typeof e.data === 'string' && e.data.length){
+        replaceProgramSelectionWithText(e.data);
+      }
+      return;
+    }
     const blkEl = t.closest && t.closest('.blk');
     if (!blkEl) return;
     const b = tx.findBlock(doc, blkEl.dataset.id);
@@ -2762,9 +3553,130 @@ export function createEditor(hostEl, options){
     }
   }
 
+  const LIST_INDENT_STEP = 2;
+  const LIST_INDENT_MAX = 12;
+
+  /** Home on a marker-bearing block's first visual line lands after the marker, not before it. */
+  function rangeStartsOnFirstLine(textEl){
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount) return true;
+    const r = sel.getRangeAt(0);
+    if (r.collapsed){
+      const info = caretVisualLineInfo(textEl);
+      return !info || info.atFirst;
+    }
+    let rects = [];
+    try {
+      const all = document.createRange();
+      all.selectNodeContents(textEl);
+      rects = Array.from(all.getClientRects()).filter(x => x.width > 0 || x.height > 0);
+    } catch (e){ return true; }
+    if (!rects.length) return true;
+    let top = Infinity;
+    for (const x of rects){ if (x.top < top) top = x.top; }
+    let rr = null;
+    try { rr = r.getBoundingClientRect(); } catch (e){ rr = null; }
+    if (!rr) return true;
+    const tol = Math.min(6, Math.max(2, (rr.height || 18) * 0.45));
+    return rr.top <= top + tol;
+  }
+
+  function extendSelectionToVisibleOffset(textEl, offset){
+    const pt = domPointAtVisibleOffset(textEl, Math.max(0, Math.min(offset, visibleLength(textEl))));
+    const sel = window.getSelection();
+    if (!pt || !sel) return;
+    try {
+      if (sel.rangeCount && !sel.isCollapsed){
+        sel.setBaseAndExtent(sel.anchorNode, sel.anchorOffset, pt.node, pt.offset);
+      } else if (sel.rangeCount){
+        sel.setBaseAndExtent(sel.focusNode, sel.focusOffset, pt.node, pt.offset);
+      } else {
+        sel.setBaseAndExtent(pt.node, pt.offset, pt.node, pt.offset);
+      }
+    } catch (e){/* Ignore DOM boundary mismatches. */}
+  }
+
+  function changeTextBlockIndent(b, textEl, dir){
+    if (!b || (b.type !== 'list' && b.type !== 'task')) return false;
+    const cur = b.indent || 0;
+    const next = Math.max(0, Math.min(LIST_INDENT_MAX, cur + dir * LIST_INDENT_STEP));
+    if (next === cur) return true;
+    const off = caretVisibleOffsetIn(textEl);
+    flushPendingType();
+    tx.updateBlock(doc, b.id, { indent: next });
+    state.activeId = b.id;
+    lastContextBlockId = b.id;
+    rerenderActive(b, typeof off === 'number' ? off : null);
+    pushHistoryNow('structure');
+    emit('user');
+    refreshOutline();
+    return true;
+  }
+
+  function moveActiveBlock(b, textEl, dir){
+    const idx = tx.blockIndex(doc, b.id);
+    const dest = idx + dir;
+    if (idx < 0 || dest < 0 || dest >= doc.blocks.length) return false;
+    flushPendingType();
+    const off = textEl ? caretVisibleOffsetIn(textEl) : null;
+    tx.moveBlock(doc, idx, dest);
+    state.activeId = b.id;
+    lastContextBlockId = b.id;
+    renderAll();
+    activateBlock(b.id, typeof off === 'number' ? off : null);
+    pushHistoryNow('structure');
+    emit('user');
+    refreshOutline();
+    return true;
+  }
+
+  /** Tab / Shift+Tab inside the fenced code textarea (multi-line selections indent line-wise). */
+  function indentCodeSelection(ta, outdent){
+    const val = ta.value;
+    const s = ta.selectionStart == null ? val.length : ta.selectionStart;
+    const en = ta.selectionEnd == null ? s : ta.selectionEnd;
+    const selected = val.slice(s, en);
+    if (!outdent && !selected.includes('\n')){
+      ta.value = val.slice(0, s) + '  ' + val.slice(en);
+      ta.selectionStart = ta.selectionEnd = s + 2;
+      return true;
+    }
+    const lineStart = val.lastIndexOf('\n', s - 1) + 1;
+    let lineEnd = val.indexOf('\n', en);
+    if (lineEnd < 0) lineEnd = val.length;
+    if (en > s && val[en - 1] === '\n') lineEnd = en - 1;
+    const lines = val.slice(lineStart, lineEnd).split('\n');
+    const relS = s - lineStart;
+    const relE = en - lineStart;
+    let offset = 0, deltaStart = 0, deltaEnd = 0;
+    const out = [];
+    for (const line of lines){
+      let added = 0, removed = 0, next = line;
+      if (outdent){
+        const m = /^(?:\t| {1,2})/.exec(line);
+        if (m){ removed = m[0].length; next = line.slice(removed); }
+      } else {
+        next = '  ' + line;
+        added = 2;
+      }
+      if (offset <= relS) deltaStart += added - removed;
+      if (offset < relE) deltaEnd += added - removed;
+      out.push(next);
+      offset += line.length + 1;
+    }
+    if (relS === relE) deltaEnd = deltaStart;
+    ta.value = val.slice(0, lineStart) + out.join('\n') + val.slice(lineEnd);
+    const ns = Math.max(lineStart, Math.min(ta.value.length, s + deltaStart));
+    const ne = Math.max(ns, Math.min(ta.value.length, en + deltaEnd));
+    ta.selectionStart = ns;
+    ta.selectionEnd = ne;
+    return true;
+  }
+
   function onBodyKeyDown(e){
     if (state.destroyed) return;
     const t = e.target;
+    if (handleSelectAllShortcut(e)) return;
     // Inline atom inputs handle their own keys; do not trigger global undo or block shortcuts.
     if (t.classList && (t.classList.contains('imath-ta') || t.classList.contains('icode-ta'))) return;
     // Global undo/redo while focus is inside a block.
@@ -2774,14 +3686,11 @@ export function createEditor(hostEl, options){
       if (lower === 'y'){ e.preventDefault(); redo(); return; }
     }
     if (e.isComposing || e.keyCode === 229) return;
-    // Active keyboard cross-block selection: Shift+↑/↓ extends/shrinks the focus; other keys end it.
+    // Programmatic cross-block/select-all selection: edit, copy, and navigation keys act on the block range.
     if (keyboardSel){
-      if (e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.ctrlKey && !e.metaKey && !e.altKey){
-        e.preventDefault();
-        extendKeyboardSelection(e.key === 'ArrowDown' ? 1 : -1);
-        return;
-      }
-      if (e.key !== 'Shift' && e.key !== 'Control' && e.key !== 'Alt' && e.key !== 'Meta' && e.key !== 'CapsLock'){
+      if (handleProgramSelectionKeyDown(e)) return;
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey &&
+          e.key !== 'Shift' && e.key !== 'Control' && e.key !== 'Alt' && e.key !== 'Meta' && e.key !== 'CapsLock'){
         keyboardSel = null;
       }
     }
@@ -2840,17 +3749,16 @@ export function createEditor(hostEl, options){
           return;
         }
       }
-      if (e.key === 'Tab'){
+      if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey && !e.altKey){
         e.preventDefault();
-        const s = t.selectionStart, en = t.selectionEnd;
-        t.value = t.value.slice(0, s) + '  ' + t.value.slice(en);
-        t.selectionStart = t.selectionEnd = s + 2;
+        indentCodeSelection(t, e.shiftKey);
         syncCode(b, t);
       }
       return;
     }
 
     if (!(t.classList && t.classList.contains('blk-text')) || state.activeId !== b.id || state.mode !== 'edit') return;
+    lastContextBlockId = b.id;
 
     // Inline atom editing: if focus is still on the text block, return it to the atom input without block-level actions.
     const liveInline = t.querySelector && t.querySelector('.mnode.is-editing, .icode.is-editing');
@@ -2858,6 +3766,80 @@ export function createEditor(hostEl, options){
       const inp = liveInline.querySelector('.imath-ta, .icode-ta');
       if (inp) inp.focus();
       return;
+    }
+
+    // Ctrl/Cmd+Home/End jumps to the document edges; with Shift it selects toward that edge.
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'Home' || e.key === 'End')){
+      e.preventDefault();
+      if (e.shiftKey){
+        beginDocEdgeSelection(b, t, e.key === 'End');
+      } else {
+        keyboardSel = null;
+        dragSel = null;
+        moveToDocEdge(e.key === 'End');
+      }
+      return;
+    }
+
+    // Home on the first visual line of a marker-bearing block stops after the marker, not before it.
+    if (e.key === 'Home' && !e.ctrlKey && !e.metaKey && !e.altKey && blockMarkerText(b) && rangeStartsOnFirstLine(t)){
+      e.preventDefault();
+      if (e.shiftKey){
+        extendSelectionToVisibleOffset(t, 0);
+      } else {
+        keyboardSel = null;
+        setCaretVisibleOffset(t, 0);
+      }
+      return;
+    }
+
+    // Tab / Shift+Tab: indent list items, or insert two spaces; never move focus out of the editor.
+    if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey && !e.altKey){
+      e.preventDefault();
+      if (b.type === 'list' || b.type === 'task'){
+        changeTextBlockIndent(b, t, e.shiftKey ? -1 : 1);
+        return;
+      }
+      if (!e.shiftKey){
+        const sel = window.getSelection();
+        const r = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
+        const mkSpan0 = directMarkerSpan(t);
+        const inMarker = !!(r && mkSpan0 && (mkSpan0.contains(r.startContainer) || mkSpan0.contains(r.endContainer)));
+        if (!inMarker){
+          try { document.execCommand('insertText', false, '  '); } catch (err){/* Ignore unsupported execCommand. */}
+        }
+      }
+      return;
+    }
+
+    // Alt+↑/↓ moves the active block and keeps its caret.
+    if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && e.altKey && !e.ctrlKey && !e.metaKey){
+      e.preventDefault();
+      moveActiveBlock(b, t, e.key === 'ArrowUp' ? -1 : 1);
+      return;
+    }
+
+    // Shift+←/→ at a text block edge extends the selection into the adjacent block.
+    if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey){
+      const sel = window.getSelection();
+      const r = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
+      if (r && r.collapsed && t.contains(r.startContainer)){
+        const off = visibleOffsetAt(t, r.startContainer, r.startOffset);
+        const dir = e.key === 'ArrowLeft' ? -1 : 1;
+        const atEdge = dir < 0 ? off === 0 : off === visibleLength(t);
+        if (atEdge){
+          const nb = neighborBlockAny(b.id, dir);
+          if (nb){
+            e.preventDefault();
+            keyboardSel = {
+              anchor: { kind: 'text', blockId: b.id, offset: off },
+              focusBlockId: nb.id,
+            };
+            applyKeyboardSelection();
+          }
+          return;
+        }
+      }
     }
 
     // Caret inside the block marker (## / - / >): let the browser edit the marker natively; only Enter splits the block.
@@ -2902,13 +3884,27 @@ export function createEditor(hostEl, options){
       return;
     }
 
-    // Arrow keys step over an inline math atom as one unit.
+    // Arrow keys step over an inline math atom as one unit; at block edges they cross to the adjacent block.
     if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey){
       const hit = mnodeAtCaretBoundary(t, e.key === 'ArrowLeft' ? -1 : 1);
       if (hit){
         e.preventDefault();
         setCaretVisibleOffset(t, e.key === 'ArrowLeft' ? hit.start : hit.end);
         return;
+      }
+      const sel = window.getSelection();
+      const r = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
+      if (r && r.collapsed && t.contains(r.startContainer)){
+        if (e.key === 'ArrowLeft' && isCaretAtStart(t) && neighborBlockAny(b.id, -1)){
+          e.preventDefault();
+          moveToAdjacentBlock(b.id, -1);
+          return;
+        }
+        if (e.key === 'ArrowRight' && isCaretAtEnd(t) && neighborBlockAny(b.id, 1)){
+          e.preventDefault();
+          moveToAdjacentBlock(b.id, 1);
+          return;
+        }
       }
     }
 
@@ -2925,6 +3921,12 @@ export function createEditor(hostEl, options){
     if (e.key === 'Backspace' && !e.ctrlKey && !e.metaKey && !e.altKey && isCaretAtStart(t)){
       e.preventDefault();
       handleBackspace(b, t);
+      return;
+    }
+
+    if (e.key === 'Delete' && !e.ctrlKey && !e.metaKey && !e.altKey && isCaretAtEnd(t)){
+      e.preventDefault();
+      handleDeleteForward(b, t);
       return;
     }
 
@@ -2993,8 +3995,68 @@ export function createEditor(hostEl, options){
     if (a && a.closest('.blk.is-active')) e.preventDefault();
   }
 
+  function programClipboardSpan(){
+    if (!keyboardSel && !dragSel) return null;
+    const span = selectionSpan();
+    if (!span) return null;
+    if (!keyboardSel && dragSel && span.start === span.end) return null;
+    return span;
+  }
+
+  /** Copy/cut/paste events for body-focused cross-block selections target document.body, not bodyEl. */
+  function clipboardEventInEditor(e){
+    const ae = document.activeElement;
+    if (ae && (ae === bodyEl || bodyEl.contains(ae))) return true;
+    return !!(e.target && (e.target === bodyEl || bodyEl.contains(e.target)));
+  }
+
+  function writeClipboardEvent(e, text){
+    if (e.clipboardData && typeof e.clipboardData.setData === 'function'){
+      e.clipboardData.setData('text/plain', text);
+    } else {
+      copyText(text);
+    }
+  }
+
+  function onBodyCopy(e){
+    if (state.mode !== 'edit' || state.destroyed || !clipboardEventInEditor(e)) return;
+    const span = programClipboardSpan();
+    if (!span) return;
+    const text = serializeSelectionMarkdown(span);
+    writeClipboardEvent(e, text);
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
+  function onBodyCut(e){
+    if (state.mode !== 'edit' || state.destroyed || !clipboardEventInEditor(e)) return;
+    const span = programClipboardSpan();
+    if (!span) return;
+    const text = serializeSelectionMarkdown(span);
+    writeClipboardEvent(e, text);
+    e.preventDefault();
+    e.stopPropagation();
+    deleteProgramSelection();
+  }
+
+  function onBodyPaste(e){
+    if (state.mode !== 'edit' || state.destroyed || !clipboardEventInEditor(e)) return;
+    const span = programClipboardSpan();
+    if (!span) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const text = e.clipboardData && typeof e.clipboardData.getData === 'function'
+      ? e.clipboardData.getData('text/plain')
+      : '';
+    if (text) pasteProgramSelection(text);
+  }
+
   bodyEl.addEventListener('mousedown', onBodyMouseDown);
   bodyEl.addEventListener('input', onBodyInput);
+  bodyEl.addEventListener('beforeinput', onBodyBeforeInput);
+  document.addEventListener('copy', onBodyCopy);
+  document.addEventListener('cut', onBodyCut);
+  document.addEventListener('paste', onBodyPaste);
   bodyEl.addEventListener('compositionstart', onBodyCompositionStart);
   bodyEl.addEventListener('compositionend', onBodyCompositionEnd);
   bodyEl.addEventListener('keydown', onBodyKeyDown);
@@ -3025,6 +4087,11 @@ export function createEditor(hostEl, options){
 
   function undo(){
     if (state.activeId) blurActive(true);
+    const hadSel = !!(keyboardSel || dragSel);
+    keyboardSel = null;
+    dragSel = null;
+    if (hadSel) clearSelectedEdit();
+    setProgramBodyEditable(false);
     flushPendingType();
     closeSlash();
     const ok = history.undo();
@@ -3034,6 +4101,11 @@ export function createEditor(hostEl, options){
 
   function redo(){
     if (state.activeId) blurActive(true);
+    const hadSel = !!(keyboardSel || dragSel);
+    keyboardSel = null;
+    dragSel = null;
+    if (hadSel) clearSelectedEdit();
+    setProgramBodyEditable(false);
     flushPendingType();
     closeSlash();
     const ok = history.redo();
@@ -3046,6 +4118,11 @@ export function createEditor(hostEl, options){
     if (next === state.mode) return state.mode;
     closeSlash();
     clearEdgeCaret();
+    const hadSel = !!(keyboardSel || dragSel);
+    keyboardSel = null;
+    dragSel = null;
+    if (hadSel) clearSelectedEdit();
+    setProgramBodyEditable(false);
     if (next === 'read'){
       // Blur active cell/code/math editor first so it commits before switching to read-only.
       const ae = document.activeElement;
@@ -3065,6 +4142,11 @@ export function createEditor(hostEl, options){
   function setValue(md){
     closeSlash();
     if (state.histTimer){ clearTimeout(state.histTimer); state.histTimer = 0; }
+    const hadSel = !!(keyboardSel || dragSel);
+    keyboardSel = null;
+    dragSel = null;
+    if (hadSel) clearSelectedEdit();
+    setProgramBodyEditable(false);
     state.activeId = null;
     const fresh = parseDoc(md == null ? '' : String(md));
     doc.blocks = fresh.blocks;
@@ -3179,6 +4261,10 @@ export function createEditor(hostEl, options){
       closeSlash();
       bodyEl.removeEventListener('mousedown', onBodyMouseDown);
       bodyEl.removeEventListener('input', onBodyInput);
+      bodyEl.removeEventListener('beforeinput', onBodyBeforeInput);
+      document.removeEventListener('copy', onBodyCopy);
+      document.removeEventListener('cut', onBodyCut);
+      document.removeEventListener('paste', onBodyPaste);
       bodyEl.removeEventListener('compositionstart', onBodyCompositionStart);
       bodyEl.removeEventListener('compositionend', onBodyCompositionEnd);
       bodyEl.removeEventListener('keydown', onBodyKeyDown);

@@ -282,6 +282,7 @@ export function buildMathBlockView(ctx, b){
         if (v !== '$$') syncFenceValues('$$', null);
       });
       inp.addEventListener('keydown', (ev) => {
+        if (ctx.handleSelectAll && ctx.handleSelectAll(ev)) return;
         ev.stopPropagation();
         if (ev.isComposing || ev.keyCode === 229) return;
         if (ev.key === 'Enter'){ ev.preventDefault(); inp.blur(); }
@@ -590,6 +591,7 @@ export function buildMathBlockView(ctx, b){
     ta.addEventListener('focus', () => syncCaret());
     ta.addEventListener('blur', () => { if (!closed) renderPreview(ta.value); });
     ta.addEventListener('keydown', (ev) => {
+      if (ctx.handleSelectAll && ctx.handleSelectAll(ev)) return;
       if (ev.isComposing || ev.keyCode === 229) return;
       if (sugOpen && !ev.ctrlKey && !ev.metaKey && !ev.altKey){
         if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp'){

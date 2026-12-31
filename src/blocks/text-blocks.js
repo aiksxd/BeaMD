@@ -67,6 +67,9 @@ export function buildTextBlockView(ctx, b, olNum){
   wrap.className = 'blk blk-' + b.type;
   if (b.type === 'heading') wrap.classList.add('blk-h' + Math.max(1, Math.min(6, b.level || 1)));
   if (b.type === 'task' && b.checked) wrap.classList.add('is-done');
+  if ((b.type === 'list' || b.type === 'task') && (b.indent || 0) > 0){
+    wrap.style.setProperty('--mde-list-indent', ((b.indent || 0) * 0.55) + 'em');
+  }
   if (active) wrap.classList.add('is-active');
   applyQuoteChrome(wrap, b);
   wrap.dataset.id = b.id;
